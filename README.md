@@ -20,7 +20,7 @@
 
 ## 入れ方
 
-Node.js 20 以上が必要です（Windows / Mac）。
+Node.js 22 以上が必要です（Windows / Mac）。
 
 **Claude Code**
 ```
@@ -36,7 +36,19 @@ claude mcp add reel-kobo -- npx -y reel-kobo mcp
 }
 ```
 
-まだ npm に出していない間は、このフォルダで `npm install` してから `node <このフォルダ>/bin/reel-kobo.js mcp` を指定します。
+### いま（非公開リポジトリの間）の入れ方
+
+リポジトリに招待されたアカウントで、次のようにします（Windows / Mac 共通。Node.js 20 以上と Git が要ります）。
+
+```
+git clone https://github.com/ueshowed/reel-kobo.git
+cd reel-kobo
+npm install
+npx reel-kobo fonts            # テロップのフォント（無料の OFL）
+claude mcp add reel-kobo -- node "<reel-kobo のフォルダ>/bin/reel-kobo.js" mcp
+```
+
+更新は `git pull` と `npm install`。文字起こしを使うときは、下の「whisper.cpp」の設定もします。
 
 ## 使い方
 
