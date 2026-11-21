@@ -12,7 +12,9 @@
 
 - **参考動画を数字にして、近づける**: 参考のリールから、カット（1 コマ単位）・テロップ（出る・消えるフレーム、位置、大きさ、塗りと縁の色、入り方、出だしの音）・音量を読み取ります。参考のテロップから同じ見た目の形を作り、作った動画と参考を同じ物差しで比べて「どこが違うか」を数字で出します。
 
-> いまは第 3 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ、参考の読み取りと比較）です。確認画面と、素材から計画を自動で組む部分は順に入ります（`設計.md`）。
+- **構成メモから計画を作る**: AI は「どの秒を使うか・どんなテロップか」だけを書き、切る位置（声の前後の余白、語の途中で切らない）、間の詰め、テロップの出だし（声の頭の 5 フレーム前）と終わり、効果音の間隔、声と BGM の音量は道具が規定どおりに決めます。できた計画は声とテロップを突き合わせ、「言い切る前に切ったカット」「テロップと声のずれ」「テロップの無い発言」を先に出します。
+
+> いまは第 3 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ、参考の読み取りと比較、構成メモからの計画）です。確認画面は順に入ります（`設計.md`）。
 
 ## 入れ方
 
@@ -53,6 +55,7 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 | `kobo_telop_styles` | テロップの形の一覧と用途 |
 | `kobo_make_telops` | テロップ PNG と動きのコマを作り、計画の images にそのまま入れられる形で返す（文言の警告つき） |
 | `kobo_fonts` | テロップのフォント（Noto Sans JP・Noto Serif JP・M PLUS Rounded 1c、OFL）を入れる |
+| `kobo_build_plan` | 構成メモ（knowledge/storyboard.md）から計画を作り、声とテロップを突き合わせる（裏で動く） |
 | `kobo_analyze_reference` | 参考動画を読み取る（カット・テロップ・音。文字は OS の OCR） |
 | `kobo_reference_style` | 参考のテロップから同じ見た目の形を作り、並べた比較画像を出す |
 | `kobo_compare_reference` | 作った動画と参考を比べる（テンポ・テロップの位置と大きさと時間・動き・音・音量） |
@@ -60,6 +63,8 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`、`npx reel-kobo render 計画.json [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox]`、`npx reel-kobo telop --style br --text "めちゃくちゃ楽しい" --anim slam+shine`、`npx reel-kobo styles`、`npx reel-kobo fonts`、`npx reel-kobo reference 参考.mp4`、`npx reel-kobo refstyle reference.json 5 --text "正しい文字"`、`npx reel-kobo compare 作った.mp4 reference.json`。
 
 テロップのフォントは、`REEL_KOBO_FONTS`（フォルダ、複数は区切り文字で）→ `~/.reel-kobo/fonts` → OS のフォントフォルダの順に探します。無ければ `npx reel-kobo fonts` で Google Fonts の公式リポジトリから入れます。自分の形は `~/.reel-kobo/styles.json` に同じ書き方で足せます（同じキーなら上書き）。
+
+文字起こしは whisper.cpp を使います。`~/.reel-kobo/config.json` に `{ "whisper": { "cli": "whisper-cli のパス", "model": "ggml-large-v3-turbo-q8_0.bin のパス" }, "sfx_dirs": ["効果音のフォルダ"] }` を書いてください（モデルは英字だけのパスに置く）。Mac は `brew install whisper-cpp` で入ります。結果は素材の横の `_analysis/<名前>/whisper.json` に残し、2 回目からは使い回します。
 
 ffmpeg は `ffmpeg-static` が自動で入れます。npm が取り込み処理を止めたときは `npm install-scripts approve ffmpeg-static` → `npm rebuild ffmpeg-static`、または ffmpeg を入れて PATH に通すか、`REEL_KOBO_FFMPEG` に場所を書いてください。書き出しの途中のファイルは、案件フォルダの `_render/kobo/` に置きます（いつ消しても大丈夫です）。
 

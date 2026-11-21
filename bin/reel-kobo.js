@@ -72,6 +72,22 @@ switch (cmd) {
     if (f.save) out('保存: ' + saveStyle(String(f.save), st));
     break;
   }
+  case 'build': {
+    // reel-kobo build <storyboard.json> [--out plan.json] [--render]
+    const f = flags(args); const fs = await import('node:fs');
+    const sbPath = f._[0]; if (!sbPath) { out('使い方: reel-kobo build <構成.json> [--out 計画.json] [--render]'); break; }
+    const sb = JSON.parse(fs.readFileSync(sbPath, 'utf8').replace(/^﻿/, ''));
+    const planOut = f.out || sbPath.replace(/\.json$/i, '') + '_plan.json';
+    const { buildPlan } = await import('../src/build/build.js'); const { voiceCheck } = await import('../src/build/check.js');
+    const b = await buildPlan(sb, { planOut, onProgress: out });
+    const vc = voiceCheck(b, sb);
+    out(`plan: ${planOut}  ${b.report.frames} frames (${b.report.seconds} s), ${b.report.telops.length} telops, ${b.report.sfx.length} sfx`);
+    for (const w of b.report.warnings) out('  ! ' + w);
+    for (const v of vc) out(`  ? ${v.at} ${v.msg}${v.text ? '「' + v.text.replace(/\n/g, ' ') + '」' : ''}${v.heard ? ' 聞こえる:「' + v.heard + '」' : ''}`);
+    fs.writeFileSync(planOut.replace(/\.json$/i, '') + '_voicecheck.json', JSON.stringify(vc, null, 1));
+    if (f.render) { const { renderPlan } = await import('../src/render.js'); const r = await renderPlan(planOut, { onProgress: out }); out('OUT ' + r.out); }
+    break;
+  }
   case 'styles': { const { loadStyles } = await import('../src/telop/index.js'); for (const [k, s] of Object.entries(loadStyles())) out(`${k.padEnd(8)} ${s.kind.padEnd(8)} ${s.note || ''}`); break; }
   case 'fonts': { const { downloadFonts } = await import('../src/telop/index.js'); await downloadFonts(out); break; }
   case 'guide': { const { guideText } = await import('../src/mcp.js'); out(guideText(args[0])); break; }

@@ -194,6 +194,33 @@ export async function startMcp() {
     }
     return text((warns.length ? '注意:\n' + warns.map(w => '- ' + w).join('\n') + '\n\n' : '') + '計画の images に足すもの:\n' + JSON.stringify(images, null, 1));
   });
+  // ---------------------------------------------------------------- storyboard -> plan
+  server.registerTool('kobo_build_plan', {
+    title: '構成メモから計画を作る',
+    description: '構成メモ（storyboard JSON。書き方は kobo_read storyboard.md）から計画 JSON を作る。切る位置（声の前後の余白・語の途中で切らない・次の語の頭を残さない）、0.2 秒以上の間、テロップの出だし（声の頭の 5 フレーム前、カットの頭なら同時）と終わり（次のテロップまで）、テロップの PNG と動き、効果音（0.6 秒あける）、声 -16 LUFS、BGM の音量は道具が規定どおりに決める。続けて声とテロップを突き合わせ、言い切る前に切ったカット・テロップと声のずれ・テロップの無い発言を出す。裏で動くので kobo_job で確かめる。',
+    inputSchema: { storyboard: z.string().describe('構成メモの JSON ファイルのフルパス'), plan_out: z.string().optional().describe('計画の出力先（省略: 構成メモの横に _plan.json）'), render: z.boolean().optional().describe('続けて書き出す') }
+  }, async ({ storyboard, plan_out, render }) => {
+    const fs = await import('node:fs');
+    const sb = JSON.parse(fs.readFileSync(storyboard, 'utf8').replace(/^﻿/, ''));
+    const planOut = plan_out || storyboard.replace(/\.json$/i, '') + '_plan.json';
+    const id = 'b' + (++jobN); const job = { log: [], done: false, report: null, error: null, started: Date.now() };
+    jobs.set(id, job);
+    (async () => {
+      const { buildPlan } = await import('./build/build.js'); const { voiceCheck } = await import('./build/check.js');
+      const b = await buildPlan(sb, { planOut, onProgress: (s) => job.log.push(s) });
+      const vc = voiceCheck(b, sb);
+      fs.writeFileSync(planOut.replace(/\.json$/i, '') + '_voicecheck.json', JSON.stringify(vc, null, 1));
+      job.log.push(`計画: ${planOut}（${b.report.seconds} 秒、テロップ ${b.report.telops.length}、効果音 ${b.report.sfx.length}）`);
+      for (const c of b.report.cuts) job.log.push('  ' + c);
+      for (const t of b.report.telops) job.log.push(`  telop ${(t.f0 / (sb.fps || 30)).toFixed(2)}-${(t.f1 / (sb.fps || 30)).toFixed(2)} s ${t.style} ${t.how}: ${t.text.replace(/\n/g, ' ')}`);
+      for (const w of b.report.warnings) job.log.push('  ! ' + w);
+      for (const v of vc) job.log.push(`  ? ${v.at} ${v.msg}${v.text ? '「' + v.text.replace(/\n/g, ' ') + '」' : ''}${v.heard ? ' 聞こえる「' + v.heard + '」' : ''}`);
+      if (render) { const { renderPlan } = await import('./render.js'); const r = await renderPlan(planOut, { onProgress: (s) => job.log.push(s) }); job.report = r; }
+      else job.report = { out: planOut };
+    })().catch(e => { job.error = e.message; }).finally(() => { job.done = true; });
+    return text(`計画づくりを始めました: ${id}。kobo_job で確かめる（文字起こしが無い素材は、その長さの 0.9 倍ほどかかる）。`);
+  });
+
   // ---------------------------------------------------------------- reference reproduction
   server.registerTool('kobo_analyze_reference', {
     title: '参考動画を読み取る',

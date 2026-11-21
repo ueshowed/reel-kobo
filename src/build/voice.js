@@ -1,0 +1,69 @@
+// Speech: transcription (whisper.cpp) and the 10 ms loudness of the voice band.
+// whisper.cpp is found from REEL_KOBO_WHISPER / REEL_KOBO_WHISPER_MODEL or ~/.reel-kobo/config.json { "whisper": { "cli", "model" } }.
+// Results are cached next to the source: <dir>/_analysis/<name>/whisper.json (the same place the earlier tools used).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { runFF } from '../ffmpeg.js';
+import { homeDir } from '../knowledge.js';
+
+export function config() { try { return JSON.parse(fs.readFileSync(path.join(homeDir(), 'config.json'), 'utf8')); } catch { return {}; } }
+
+export function whisperPaths() {
+  const c = config().whisper || {};
+  const cli = process.env.REEL_KOBO_WHISPER || c.cli, model = process.env.REEL_KOBO_WHISPER_MODEL || c.model;
+  if (!cli || !fs.existsSync(cli) || !model || !fs.existsSync(model)) return null;
+  return { cli, model };
+}
+
+// tokens: [{ t (s), text }], segments: [{ from, to, text }]
+export function parseWhisper(j) {
+  const tokens = [], segments = []; let prev = '';
+  for (const s of j.transcription || []) {
+    const tx = (s.text || '').trim(); if (!tx || tx === prev) continue; prev = tx;
+    segments.push({ from: s.offsets.from / 1000, to: s.offsets.to / 1000, text: tx.replace(/\s/g, '') });
+    for (const tk of s.tokens || []) {
+      if (/^\[_/.test(tk.text)) continue;
+      const t = tk.t_dtw >= 0 ? tk.t_dtw / 100 : tk.offsets.from / 1000;
+      const text = (tk.text || '').replace(/\s/g, ''); if (text) tokens.push({ t, text });
+    }
+  }
+  return { tokens, segments };
+}
+
+export async function transcribe(media, { prompt, onProgress } = {}) {
+  media = path.resolve(media);
+  const name = path.basename(media, path.extname(media));
+  const dir = path.join(path.dirname(media), '_analysis', name); fs.mkdirSync(dir, { recursive: true });
+  const cache = path.join(dir, 'whisper.json');
+  if (fs.existsSync(cache)) return { ...parseWhisper(JSON.parse(fs.readFileSync(cache, 'utf8'))), cached: true, file: cache };
+  const w = whisperPaths();
+  if (!w) throw new Error('whisper.cpp が設定されていません。~/.reel-kobo/config.json に { "whisper": { "cli": "whisper-cli のパス", "model": "ggml-large-v3-turbo-q8_0.bin のパス" } } を書いてください（モデルは英字だけのパスに置く）。');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-wh-'));
+  try {
+    const wav = path.join(tmp, 'a.wav');
+    await runFF(['-loglevel', 'error', '-y', '-i', media, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]);
+    onProgress && onProgress('whisper: ' + name);
+    const args = ['-m', w.model, '-l', 'ja', '-t', String(Math.max(2, os.cpus().length - 2)), '-nfa', '--dtw', 'large.v3.turbo', '-ojf', '-of', path.join(tmp, 'out'), '-np', '-f', wav];
+    if (prompt) args.push('--prompt', prompt);
+    const r = spawnSync(w.cli, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26 });
+    if (r.status !== 0 || !fs.existsSync(path.join(tmp, 'out.json'))) throw new Error('whisper が失敗しました: ' + (r.stderr || '').split(/\r?\n/).filter(Boolean).slice(-3).join(' | '));
+    fs.copyFileSync(path.join(tmp, 'out.json'), cache);
+    return { ...parseWhisper(JSON.parse(fs.readFileSync(cache, 'utf8'))), cached: false, file: cache };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// 10 ms dB of a band (default the voice band 200-4000 Hz). Returns Float32Array of dB.
+const envCache = new Map();
+export async function envelope(media, { low = 200, high = 4000 } = {}) {
+  const key = `${path.resolve(media)}|${low}|${high}`;
+  if (envCache.has(key)) return envCache.get(key);
+  const pcm = await runFF(['-loglevel', 'error', '-i', media, '-vn', '-ac', '1', '-ar', '16000', '-af', `highpass=f=${low},lowpass=f=${high}`, '-f', 's16le', '-'], { stdout: 'buffer' });
+  const n = Math.floor(pcm.length / 2 / 160); const db = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < 160; k++) { const v = pcm.readInt16LE((i * 160 + k) * 2) / 32768; s += v * v; } db[i] = 10 * Math.log10(s / 160 + 1e-12); }
+  envCache.set(key, db);
+  return db;
+}
+// threshold of "voice": a quiet percentile of the track + margin (the noise floor of the place)
+export function voiceThreshold(db, above = 9) { const s = Array.from(db).sort((a, b) => a - b); return s[Math.floor(s.length * 0.15)] + above; }
