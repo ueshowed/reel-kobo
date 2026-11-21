@@ -1,0 +1,38 @@
+{
+  "name": "reel-kobo",
+  "version": "0.1.0",
+  "description": "大学メディアの縦型リールを AI と一緒に作る道具箱。編集のルールと指摘の蓄積を MCP で AI に渡し、指摘を受けるたびにルールが育つ。",
+  "type": "module",
+  "bin": {
+    "reel-kobo": "bin/reel-kobo.js"
+  },
+  "main": "src/index.js",
+  "files": [
+    "bin/",
+    "src/",
+    "knowledge/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build:rules": "node scripts/build-rules.js",
+    "lint:privacy": "node scripts/lint-privacy.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "mcp",
+    "video-editing",
+    "reels",
+    "capcut",
+    "ffmpeg",
+    "telop"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

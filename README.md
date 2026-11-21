@@ -1,0 +1,64 @@
+# リール工房（reel-kobo）
+
+大学メディアの縦型リール（Instagram リール・TikTok）を、AI と一緒に作るための道具箱です。
+
+- **編集のルールが最初から入っている**: テロップの形と出だし、声の切り方、効果音と BGM、書き出しの規定、納品前のチェック、動画の型（街頭インタビュー・カメラを渡す企画・写ルンです企画・参考の完全再現・AI 動画・PV・サービス紹介）。実際の編集で受けた指摘と、参考アカウントの実測から作ったものです。
+- **指摘を受けるたびに育つ**: AI は直しを言われたら記録し、たまった指摘を「ルール」にします（あなたが承認したものだけ）。次からは言わなくても守ります。
+- **どの AI からも使える**: MCP サーバーなので、Claude Code・Claude デスクトップ・Cursor など MCP に対応した AI から同じルールで使えます。
+
+> いまは第 1 段階（知識とルール、指摘の記録と学習）です。書き出しエンジン・確認画面・参考動画の完全再現は順に入ります（`設計.md`）。
+
+## 入れ方
+
+Node.js 20 以上が必要です（Windows / Mac）。
+
+**Claude Code**
+```
+claude mcp add reel-kobo -- npx -y reel-kobo mcp
+```
+
+**Claude デスクトップ・Cursor など**（設定の `mcpServers` に追加）
+```json
+{
+  "mcpServers": {
+    "reel-kobo": { "command": "npx", "args": ["-y", "reel-kobo", "mcp"] }
+  }
+}
+```
+
+まだ npm に出していない間は、このフォルダで `npm install` してから `node <このフォルダ>/bin/reel-kobo.js mcp` を指定します。
+
+## 使い方
+
+AI に「インタビューのリールを作る」のように頼むと、AI が最初に `kobo_guide` を呼んでルールを読みます。
+
+| 道具 | すること |
+|---|---|
+| `kobo_guide` | 作業の前に読むガイド（型の構成・必須ルール・まだルールにしていない指摘・納品前チェック） |
+| `kobo_rules` | 分野・型・言葉でルールを探す |
+| `kobo_read` | 知識の文書を読む |
+| `kobo_feedback` | 直し・指摘を記録（前にも言われたか、既にあるルールに当たるかを返す） |
+| `kobo_learn` | たまった指摘をルールにする候補の一覧 |
+| `kobo_add_rule` | 承認したルールを登録 |
+| `kobo_close_feedback` | ルールにしない指摘を閉じる |
+| `kobo_share` | 自分で育てたルールを共有用に書き出す |
+
+コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`。
+
+## あなたのデータ
+
+指摘と自分のルールは、あなたのパソコンの `~/.reel-kobo/` にだけ保存されます（`REEL_KOBO_HOME` で変えられます）。外へは送りません。
+皆に効くルールができたら、`kobo_share` で書き出したファイルを、このリポジトリへの提案（プルリクエスト）に添えてください。取り込まれると、全員のアプリに入ります。
+
+## 開発
+
+```
+npm install
+npm run build:rules      # knowledge/_parts → knowledge/rules.json
+npm run lint:privacy     # 配ってはいけないもの（パス・メール・ドライブのリンク・非公開の名前）が無いか
+npm test
+```
+
+## ライセンス
+
+MIT。効果音（効果音ラボ）・市販フォントは同梱していません。
