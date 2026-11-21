@@ -8,7 +8,9 @@
 
 - **CapCut なしで書き出せる**: カット・テロップ PNG・音を書いた計画 JSON（CapCut のタイムラインと同じ形）から、4K・H.264・30fps・-14 LUFS／-1 dBTP の mp4 を作ります。置き方は CapCut と同じ計算で、CapCut の書き出しとコマ単位で照合済みです。拡大は lanczos、変換は x264 なので、CapCut より細部が残ります。
 
-> いまは第 2 段階（知識とルール、指摘の学習、書き出しエンジン）です。確認画面・参考動画の完全再現は順に入ります（`設計.md`）。
+- **質の高いテロップを作れる**: 編集チームが判定を重ねて決めた形（白の字幕・聞き手の黄・前向きなオチのつや明朝・やらかしの青・怖い・熱い・爽やか・事実・和・かわいい・大きい掛け声のメタリック、肩書きの箱、質問帯、答えの白帯）と、動き 10 種類（pop・stamp・choko・slam・glitch・slow・wipe・type・fade・shine）。文言の規定（句読点・16 字・2 行・全角英数・最上級・0.7 秒・8 字/秒）も確かめます。
+
+> いまは第 2 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ）です。確認画面・参考動画の完全再現は順に入ります（`設計.md`）。
 
 ## 入れ方
 
@@ -46,8 +48,13 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 | `kobo_share` | 自分で育てたルールを共有用に書き出す |
 | `kobo_render` | 計画 JSON を mp4 に書き出す（裏で動く） |
 | `kobo_job` | 書き出しの進み具合と結果 |
+| `kobo_telop_styles` | テロップの形の一覧と用途 |
+| `kobo_make_telops` | テロップ PNG と動きのコマを作り、計画の images にそのまま入れられる形で返す（文言の警告つき） |
+| `kobo_fonts` | テロップのフォント（Noto Sans JP・Noto Serif JP・M PLUS Rounded 1c、OFL）を入れる |
 
-コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`、`npx reel-kobo render 計画.json [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox]`。
+コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`、`npx reel-kobo render 計画.json [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox]`、`npx reel-kobo telop --style br --text "めちゃくちゃ楽しい" --anim slam+shine`、`npx reel-kobo styles`、`npx reel-kobo fonts`。
+
+テロップのフォントは、`REEL_KOBO_FONTS`（フォルダ、複数は区切り文字で）→ `~/.reel-kobo/fonts` → OS のフォントフォルダの順に探します。無ければ `npx reel-kobo fonts` で Google Fonts の公式リポジトリから入れます。自分の形は `~/.reel-kobo/styles.json` に同じ書き方で足せます（同じキーなら上書き）。
 
 ffmpeg は `ffmpeg-static` が自動で入れます。npm が取り込み処理を止めたときは `npm install-scripts approve ffmpeg-static` → `npm rebuild ffmpeg-static`、または ffmpeg を入れて PATH に通すか、`REEL_KOBO_FFMPEG` に場所を書いてください。書き出しの途中のファイルは、案件フォルダの `_render/kobo/` に置きます（いつ消しても大丈夫です）。
 

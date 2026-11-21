@@ -158,6 +158,51 @@ export async function startMcp() {
     return text(`できました（${s} 秒）: ${j.report.out}\n` + j.log.join('\n') + '\n\n納品前チェック（rules/checklist.md）を通してから報告すること。');
   });
 
+  // ---------------------------------------------------------------- telops
+  server.registerTool('kobo_telop_styles', {
+    title: 'テロップの形の一覧',
+    description: 'テロップの形（キー）と用途。どの内容にどれを使うかは kobo_read styles/telop-quality.md の「使い分けの表」。自分の形は ~/.reel-kobo/styles.json に足せる。',
+    inputSchema: {}
+  }, async () => {
+    const { loadStyles } = await import('./telop/index.js');
+    const st = loadStyles();
+    return text(Object.entries(st).map(([k, s]) => `- ${k} (${s.kind}, ${s.font}, ${s.size}px): ${s.note || ''}`).join('\n'));
+  });
+  server.registerTool('kobo_make_telops', {
+    title: 'テロップを作る',
+    description: 'テロップの PNG（4K 用）と動きのコマを作り、計画 JSON の images にそのまま入れられる形で返す。文言の規定（句読点・16 字・2 行・全角英数・最上級・0.7 秒・8 字/秒）も確かめて警告を返す。出だし f0 は声の頭の 5 フレーム前（カットの頭なら同時）。',
+    inputSchema: {
+      out_dir: z.string().describe('PNG を置くフォルダ（素材と同じ案件フォルダの中に）'),
+      items: z.array(z.object({
+        text: z.string().describe('改行は \\n。強調したい語は {波かっこ}（a / q などの plain の形で emph があるとき）'),
+        style: z.string().describe('形のキー（kobo_telop_styles）'),
+        f0: z.number().int(), f1: z.number().int(),
+        x: z.number().optional(), y: z.number().optional().describe('中心の高さ（0〜1）。字幕は胸の高さ 0.55 前後、顔にかけない'),
+        anim: z.string().optional().describe('動き（pop / stamp / choko / slam / glitch / slow / wipe / type / fade / shine、+ でつなぐ）。普通の字幕には付けない'),
+        layer: z.string().optional()
+      })),
+      fps: z.number().optional()
+    }
+  }, async ({ out_dir, items, fps }) => {
+    const { makeTelop, lintTelop } = await import('./telop/index.js');
+    const images = [], warns = [];
+    for (const it of items) {
+      const r = await makeTelop({ ...it, outDir: out_dir });
+      images.push(...r.images);
+      for (const w of lintTelop(it.text, { f0: it.f0, f1: it.f1, fps: fps || 30 })) warns.push(`「${it.text.replace(/\n/g, ' ')}」: ${w}`);
+      if (r.wide) warns.push(`「${it.text.replace(/\n/g, ' ')}」: 画面幅の 96% を超える`);
+    }
+    return text((warns.length ? '注意:\n' + warns.map(w => '- ' + w).join('\n') + '\n\n' : '') + '計画の images に足すもの:\n' + JSON.stringify(images, null, 1));
+  });
+  server.registerTool('kobo_fonts', {
+    title: 'テロップのフォントを入れる',
+    description: 'テロップのフォント（Noto Sans JP・Noto Serif JP・M PLUS Rounded 1c。どれも SIL Open Font License で無料）を Google Fonts の公式リポジトリから ~/.reel-kobo/fonts に入れる。入っていれば何もしない。',
+    inputSchema: {}
+  }, async () => {
+    const { downloadFonts } = await import('./telop/index.js');
+    const log = []; await downloadFonts((s) => log.push(s)); return text(log.join('\n'));
+  });
+
   for (const rel of K.listDocs()) {
     server.registerResource(rel, `kobo://knowledge/${rel}`, { title: rel, mimeType: 'text/markdown' }, async (uri) => ({ contents: [{ uri: uri.href, text: K.readDoc(rel) }] }));
   }

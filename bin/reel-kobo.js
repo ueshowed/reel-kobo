@@ -23,6 +23,26 @@ switch (cmd) {
     break;
   }
   case 'mcp': { const { startMcp } = await import('../src/mcp.js'); await startMcp(); break; }
+  case 'telop': {
+    const f = flags(args);
+    if (!f.text || !f.style) { out('使い方: reel-kobo telop --style a --text "文字\\n2行目" [--out a.png] [--anim slam+shine]'); break; }
+    const { renderTelops, renderAnim, lintTelop } = await import('../src/telop/index.js');
+    const o = f.out || `${f.style}.png`;
+    const [r] = await renderTelops({ scale: 2, items: [{ out: o, style: f.style, text: String(f.text).replace(/\\n/g, '\n') }] }, { force: true });
+    out(`${r.out}  ${r.w}x${r.h}  width_frac ${(r.w / 2160).toFixed(4)}`);
+    for (const w of lintTelop(String(f.text).replace(/\\n/g, '\n'))) out('  ! ' + w);
+    if (f.anim) { const a = await renderAnim(o, f.anim, 6, { force: true }); out(`${f.anim}: ${a.frames.length} 区切り（最後に本体）`); }
+    break;
+  }
+  case 'telops': {
+    const fs = await import('node:fs');
+    const { renderTelops } = await import('../src/telop/index.js');
+    const spec = JSON.parse(fs.readFileSync(args[0], 'utf8').replace(/^﻿/, ''));
+    out(JSON.stringify(await renderTelops(spec, { force: args.includes('--force') })));
+    break;
+  }
+  case 'styles': { const { loadStyles } = await import('../src/telop/index.js'); for (const [k, s] of Object.entries(loadStyles())) out(`${k.padEnd(8)} ${s.kind.padEnd(8)} ${s.note || ''}`); break; }
+  case 'fonts': { const { downloadFonts } = await import('../src/telop/index.js'); await downloadFonts(out); break; }
   case 'guide': { const { guideText } = await import('../src/mcp.js'); out(guideText(args[0])); break; }
   case 'rules': { const rs = K.findRules({ query: args.join(' ') || undefined }); out(rs.map(K.formatRule).join('\n') || '(none)'); break; }
   case 'feedback': { const r = K.addFeedback({ text: args.join(' ') }); out(`${r.item.id}  related: ${r.item.related.join(', ') || '-'}  repeats: ${r.repeats.join(', ') || '-'}`); break; }
