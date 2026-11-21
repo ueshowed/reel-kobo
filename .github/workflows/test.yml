@@ -15,4 +15,5 @@ jobs:
       - run: npm ci
       - run: npm run build:rules
       - run: npm run lint:privacy
+      - run: node bin/reel-kobo.js fonts   # tests run in parallel: fonts first, not from inside one test
       - run: npm test
