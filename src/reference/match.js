@@ -81,13 +81,15 @@ function profile(r) {
     colours: byHue
   };
 }
+// relative difference within t (equal values pass, also 0 and 0: a reference without telops compared with itself)
+const rel = (t) => (a, b) => a === b || (b !== 0 && Math.abs(a - b) / Math.abs(b) <= t);
 const ITEMS = [
-  ['median_shot_s', 'カットの長さ（中央値・秒）', (a, b) => Math.abs(a - b) / b <= 0.2],
-  ['cuts_per_10s', '10 秒あたりのカット', (a, b) => Math.abs(a - b) / b <= 0.2],
-  ['telops_per_10s', '10 秒あたりのテロップ', (a, b) => Math.abs(a - b) / b <= 0.25],
+  ['median_shot_s', 'カットの長さ（中央値・秒）', rel(0.2)],
+  ['cuts_per_10s', '10 秒あたりのカット', rel(0.2)],
+  ['telops_per_10s', '10 秒あたりのテロップ', rel(0.25)],
   ['caption_y', '字幕の縦の中心（0=上）', (a, b) => Math.abs(a - b) <= 0.03],
-  ['caption_line_px', '字幕の文字の高さ（1080 幅 px）', (a, b) => Math.abs(a - b) / b <= 0.15],
-  ['caption_s', '字幕 1 枚の表示（中央値・秒）', (a, b) => Math.abs(a - b) / b <= 0.25],
+  ['caption_line_px', '字幕の文字の高さ（1080 幅 px）', rel(0.15)],
+  ['caption_s', '字幕 1 枚の表示（中央値・秒）', rel(0.25)],
   ['animated_share', '動きの付いたテロップの割合', (a, b) => Math.abs(a - b) <= 0.15],
   ['sfx_with_telop_share', '出だしに音があるテロップの割合', (a, b) => Math.abs(a - b) <= 0.15],
   ['lufs', '音量（LUFS）', (a, b) => Math.abs(a - b) <= 1]
