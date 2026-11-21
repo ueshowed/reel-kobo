@@ -41,6 +41,37 @@ switch (cmd) {
     out(JSON.stringify(await renderTelops(spec, { force: args.includes('--force') })));
     break;
   }
+  case 'reference': {
+    const f = flags(args);
+    if (!f._[0]) { out('使い方: reel-kobo reference <参考動画> [--out フォルダ] [--step 4]'); break; }
+    const { analyzeReference } = await import('../src/reference/analyze.js');
+    const r = await analyzeReference(f._[0], { outDir: f.out, step: f.step, reuse: !!f.reuse, onProgress: out });
+    out('OUT ' + r.json);
+    break;
+  }
+  case 'compare': {
+    // reel-kobo compare <ours: video or reference.json> <reference: video or reference.json>
+    const fs = await import('node:fs');
+    const { analyzeReference } = await import('../src/reference/analyze.js');
+    const { compareToReference } = await import('../src/reference/match.js');
+    const read = async (p) => p.endsWith('.json') ? JSON.parse(fs.readFileSync(p, 'utf8')) : (await analyzeReference(p, { reuse: true, onProgress: () => { } })).result;
+    const r = compareToReference(await read(args[0]), await read(args[1]));
+    out(`参考との一致: ${r.pass} / ${r.total}\n\n${r.markdown}`);
+    break;
+  }
+  case 'refstyle': {
+    // reel-kobo refstyle <reference.json> <telop id> [--font gothic|serif|round] [--kind plain|outline|box] [--text ...] [--save key]
+    const f = flags(args); const fs = await import('node:fs'); const path = await import('node:path');
+    const ref = JSON.parse(fs.readFileSync(f._[0], 'utf8')); const t = ref.telops.find(x => x.id === +f._[1]);
+    if (!t) { out('そのテロップがありません'); break; }
+    const { styleFromTelop, compareStyle, saveStyle } = await import('../src/reference/match.js');
+    const st = styleFromTelop(t, { font: f.font || 'gothic', kind: f.kind, text: f.text ? String(f.text).replace(/\\n/g, '\n') : undefined });
+    const png = path.join(path.dirname(f._[0]), `style_t${t.id}.png`);
+    await compareStyle(t, st, png, f.text ? String(f.text).replace(/\\n/g, '\n') : undefined);
+    out(JSON.stringify(st)); out('比較: ' + png);
+    if (f.save) out('保存: ' + saveStyle(String(f.save), st));
+    break;
+  }
   case 'styles': { const { loadStyles } = await import('../src/telop/index.js'); for (const [k, s] of Object.entries(loadStyles())) out(`${k.padEnd(8)} ${s.kind.padEnd(8)} ${s.note || ''}`); break; }
   case 'fonts': { const { downloadFonts } = await import('../src/telop/index.js'); await downloadFonts(out); break; }
   case 'guide': { const { guideText } = await import('../src/mcp.js'); out(guideText(args[0])); break; }

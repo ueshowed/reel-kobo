@@ -10,7 +10,9 @@
 
 - **質の高いテロップを作れる**: 編集チームが判定を重ねて決めた形（白の字幕・聞き手の黄・前向きなオチのつや明朝・やらかしの青・怖い・熱い・爽やか・事実・和・かわいい・大きい掛け声のメタリック、肩書きの箱、質問帯、答えの白帯）と、動き 10 種類（pop・stamp・choko・slam・glitch・slow・wipe・type・fade・shine）。文言の規定（句読点・16 字・2 行・全角英数・最上級・0.7 秒・8 字/秒）も確かめます。
 
-> いまは第 2 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ）です。確認画面・参考動画の完全再現は順に入ります（`設計.md`）。
+- **参考動画を数字にして、近づける**: 参考のリールから、カット（1 コマ単位）・テロップ（出る・消えるフレーム、位置、大きさ、塗りと縁の色、入り方、出だしの音）・音量を読み取ります。参考のテロップから同じ見た目の形を作り、作った動画と参考を同じ物差しで比べて「どこが違うか」を数字で出します。
+
+> いまは第 3 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ、参考の読み取りと比較）です。確認画面と、素材から計画を自動で組む部分は順に入ります（`設計.md`）。
 
 ## 入れ方
 
@@ -51,8 +53,11 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 | `kobo_telop_styles` | テロップの形の一覧と用途 |
 | `kobo_make_telops` | テロップ PNG と動きのコマを作り、計画の images にそのまま入れられる形で返す（文言の警告つき） |
 | `kobo_fonts` | テロップのフォント（Noto Sans JP・Noto Serif JP・M PLUS Rounded 1c、OFL）を入れる |
+| `kobo_analyze_reference` | 参考動画を読み取る（カット・テロップ・音。文字は OS の OCR） |
+| `kobo_reference_style` | 参考のテロップから同じ見た目の形を作り、並べた比較画像を出す |
+| `kobo_compare_reference` | 作った動画と参考を比べる（テンポ・テロップの位置と大きさと時間・動き・音・音量） |
 
-コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`、`npx reel-kobo render 計画.json [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox]`、`npx reel-kobo telop --style br --text "めちゃくちゃ楽しい" --anim slam+shine`、`npx reel-kobo styles`、`npx reel-kobo fonts`。
+コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`、`npx reel-kobo render 計画.json [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox]`、`npx reel-kobo telop --style br --text "めちゃくちゃ楽しい" --anim slam+shine`、`npx reel-kobo styles`、`npx reel-kobo fonts`、`npx reel-kobo reference 参考.mp4`、`npx reel-kobo refstyle reference.json 5 --text "正しい文字"`、`npx reel-kobo compare 作った.mp4 reference.json`。
 
 テロップのフォントは、`REEL_KOBO_FONTS`（フォルダ、複数は区切り文字で）→ `~/.reel-kobo/fonts` → OS のフォントフォルダの順に探します。無ければ `npx reel-kobo fonts` で Google Fonts の公式リポジトリから入れます。自分の形は `~/.reel-kobo/styles.json` に同じ書き方で足せます（同じキーなら上書き）。
 

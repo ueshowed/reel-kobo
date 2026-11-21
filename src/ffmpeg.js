@@ -23,12 +23,13 @@ export function ffmpegPath() {
 export function runFF(args, { onLine, stdout } = {}) {
   return new Promise((resolve, reject) => {
     const p = spawn(ffmpegPath(), ['-hide_banner', '-nostdin', ...args], { stdio: ['ignore', stdout ? 'pipe' : 'ignore', 'pipe'], windowsHide: true });
-    let err = '', so = '';
-    if (stdout) { p.stdout.setEncoding(stdout === 'binary' ? 'latin1' : 'utf8'); p.stdout.on('data', (d) => { so += d; }); }
+    let err = '', so = ''; const chunks = [];
+    if (stdout === 'buffer') p.stdout.on('data', (d) => chunks.push(d));
+    else if (stdout) { p.stdout.setEncoding(stdout === 'binary' ? 'latin1' : 'utf8'); p.stdout.on('data', (d) => { so += d; }); }
     p.stderr.setEncoding('utf8');
     p.stderr.on('data', (d) => { err += d; if (err.length > 4e6) err = err.slice(-2e6); if (onLine) for (const l of d.split(/\r|\n/)) if (l.trim()) onLine(l); });
     p.on('error', reject);
-    p.on('close', (code) => code === 0 ? resolve(stdout ? so : err) : reject(new Error(`ffmpeg failed (${code}): ` + err.split(/\r?\n/).filter(Boolean).slice(-6).join(' | '))));
+    p.on('close', (code) => code === 0 ? resolve(stdout === 'buffer' ? Buffer.concat(chunks) : stdout ? so : err) : reject(new Error(`ffmpeg failed (${code}): ` + err.split(/\r?\n/).filter(Boolean).slice(-6).join(' | '))));
   });
 }
 

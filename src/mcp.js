@@ -194,6 +194,54 @@ export async function startMcp() {
     }
     return text((warns.length ? '注意:\n' + warns.map(w => '- ' + w).join('\n') + '\n\n' : '') + '計画の images に足すもの:\n' + JSON.stringify(images, null, 1));
   });
+  // ---------------------------------------------------------------- reference reproduction
+  server.registerTool('kobo_analyze_reference', {
+    title: '参考動画を読み取る',
+    description: '参考のリールを数値にする: カット（フレーム）、テロップ（出る・消えるフレーム、位置、文字の高さ、塗りと縁の色、入り方の動き、出だしの音）、音量と音の立ち上がり。文字は OS の OCR（Windows / macOS）で読む。結果の reference.json・summary.md・telops.png（原寸の切り出し）・shots.png を見て、書体と役割を判断する。裏で動くので kobo_job で確かめる（1 分の動画で 2〜3 分）。',
+    inputSchema: { video: z.string().describe('参考動画のフルパス'), out_dir: z.string().optional(), step: z.number().int().min(1).max(10).optional().describe('OCR をかける間隔（フレーム。既定 4）') }
+  }, async ({ video, out_dir, step }) => {
+    const { analyzeReference } = await import('./reference/analyze.js');
+    const id = 'a' + (++jobN); const job = { log: [], done: false, report: null, error: null, started: Date.now() };
+    jobs.set(id, job);
+    analyzeReference(video, { outDir: out_dir, step, onProgress: (s) => job.log.push(s) })
+      .then(r => { job.report = { out: r.json }; job.log.push('summary: ' + r.out + '/summary.md、テロップの切り出し: ' + r.result.sheets.telops + '、カット: ' + r.result.sheets.shots); })
+      .catch(e => { job.error = e.message; }).finally(() => { job.done = true; });
+    return text(`読み取りを始めました: ${id}。kobo_job で確かめる。`);
+  });
+  server.registerTool('kobo_reference_style', {
+    title: '参考のテロップから形を作る',
+    description: '読み取ったテロップ（reference.json の id）の色・縁・大きさから reel-kobo の形を作り、参考の切り出しと並べた確認画像を出す。書体（font）と種類（kind）は telops.png を見て決めて渡す。text には正しい文字（OCR は誤読がある）。save_as を付けると ~/.reel-kobo/styles.json にその名前で保存し、kobo_make_telops で使える。',
+    inputSchema: {
+      reference_json: z.string(), id: z.number().int(),
+      font: z.string().optional().describe('gothic / serif / round / フォントファイルのパス / フォント名'),
+      kind: z.enum(['plain', 'outline', 'box', 'band']).optional(),
+      text: z.string().optional(), save_as: z.string().optional(),
+      override: z.record(z.string(), z.any()).optional().describe('形の数値を直接直す（例: {"size": 60, "stroke_width": 0.05}）')
+    }
+  }, async ({ reference_json, id, font, kind, text: tx, save_as, override }) => {
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const { styleFromTelop, compareStyle, saveStyle } = await import('./reference/match.js');
+    const ref = JSON.parse(fs.readFileSync(reference_json, 'utf8')); const t = ref.telops.find(x => x.id === id);
+    if (!t) return text('その id のテロップはありません。');
+    const st = { ...styleFromTelop(t, { font: font || 'gothic', kind, text: tx }), ...(override || {}) };
+    const png = path.join(path.dirname(reference_json), `style_t${id}${save_as ? '_' + save_as : ''}.png`);
+    await compareStyle(t, st, png, tx);
+    const saved = save_as ? saveStyle(save_as, st) : null;
+    return text(`形:\n${JSON.stringify(st, null, 1)}\n\n比較画像（左が参考）: ${png}${saved ? `\n保存しました（${save_as}）: ${saved}` : ''}\n画像を見て、違う所は override で直してもう一度呼ぶ。`);
+  });
+  server.registerTool('kobo_compare_reference', {
+    title: '参考とどれだけ近いか',
+    description: '作った動画（または読み取り済みの reference.json）と参考を同じ物差しで比べる: カットのテンポ、テロップの数・縦の位置・文字の高さ・表示時間・動きと音の割合、音量、塗りの色。違う項目を直して、書き出し直して、また比べる。',
+    inputSchema: { ours: z.string().describe('作った動画か、その reference.json'), reference: z.string().describe('参考の reference.json（か動画）') }
+  }, async ({ ours, reference }) => {
+    const fs = await import('node:fs');
+    const { analyzeReference } = await import('./reference/analyze.js');
+    const { compareToReference } = await import('./reference/match.js');
+    const read = async (p) => p.endsWith('.json') ? JSON.parse(fs.readFileSync(p, 'utf8')) : (await analyzeReference(p, { reuse: true })).result;
+    const r = compareToReference(await read(ours), await read(reference));
+    return text(`参考との一致: ${r.pass} / ${r.total}\n\n${r.markdown}`);
+  });
+
   server.registerTool('kobo_fonts', {
     title: 'テロップのフォントを入れる',
     description: 'テロップのフォント（Noto Sans JP・Noto Serif JP・M PLUS Rounded 1c。どれも SIL Open Font License で無料）を Google Fonts の公式リポジトリから ~/.reel-kobo/fonts に入れる。入っていれば何もしない。',
