@@ -30,5 +30,13 @@ test('editor server API', async () => {
     assert.equal((await save('p_v02')).status, 409);
     assert.equal((await save('..%2Fevil')).status, 400);
     assert.equal((await get('/')).status, 200);
+    // styles, a style sample, and a telop drawn for the opened plan (with its motion frames)
+    const styles = await (await get('/api/styles')).json();
+    assert.ok(styles.some(s => s.key === 'a') && styles.length > 20);
+    const pv = await get('/api/stylepreview?key=a'); assert.equal(pv.status, 200); assert.equal(pv.headers.get('content-type'), 'image/png');
+    const tr = await (await fetch(url + 'api/telop', { method: 'POST', body: JSON.stringify({ plan: pp, text: 'テストです', style: 'br', anim: 'pop' }) })).json();
+    assert.ok(fs.existsSync(tr.png) && tr.w > 100 && tr.frames.length === 4, JSON.stringify(tr));
+    assert.ok(tr.png.startsWith(path.join(cs, '_render')), 'telop PNGs go into the case');
+    assert.equal((await fetch(url + 'api/telop', { method: 'POST', body: JSON.stringify({ plan: path.join(outside, 'x.json'), text: 'x', style: 'a' }) })).status, 403);
   } finally { server.close(); fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
 });

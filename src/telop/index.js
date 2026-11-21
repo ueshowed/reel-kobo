@@ -45,10 +45,11 @@ export async function makeTelop({ text, style, outDir, f0, f1, x = 0.5, y = 0.55
     const a = await renderAnim(png, anim, [...String(text).replace(/\s/g, '')].length);
     for (const fr of a.frames) {
       if (start >= f1 - 1) break;
-      images.push({ path: fr.path.replace(/\\/g, '/'), w: fr.w, h: fr.h, f0: start, f1: Math.min(f1 - 1, start + fr.n), x, y, width_frac: +(fr.w / CW).toFixed(6), layer });
+      images.push({ path: fr.path.replace(/\\/g, '/'), w: fr.w, h: fr.h, f0: start, f1: Math.min(f1 - 1, start + fr.n), x, y, width_frac: +(fr.w / CW).toFixed(6), layer, text, style, anim });
       start += fr.n;
     }
   }
-  images.push({ path: png.replace(/\\/g, '/'), w: r.w, h: r.h, f0: start, f1, x, y, width_frac: +(r.w / CW).toFixed(6), layer });
+  // text / style / anim ride along on the plan images (the renderers ignore them): the editor shows and edits them
+  images.push({ path: png.replace(/\\/g, '/'), w: r.w, h: r.h, f0: start, f1, x, y, width_frac: +(r.w / CW).toFixed(6), layer, text, style, ...(anim ? { anim } : {}) });
   return { png, w: r.w, h: r.h, widthFrac: r.w / CW, images, wide: r.w > CW * 0.96 };
 }

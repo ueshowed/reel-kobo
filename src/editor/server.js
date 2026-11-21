@@ -3,7 +3,9 @@
 // Files are served only from the root folder and the folders of the media the opened plans use. Listens on localhost only.
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runFF } from '../ffmpeg.js';
@@ -114,6 +116,39 @@ export function startEditor({ root = process.cwd(), port = 8765, allow = [] } = 
           });
           jobs.set(id, job);
           return json(res, { job: id, out });
+        }
+        case '/api/styles': {
+          const { loadStyles } = await import('../telop/index.js');
+          const st = loadStyles();
+          return json(res, Object.entries(st).map(([key, s]) => ({ key, kind: s.kind, font: s.font, note: s.note || '' })));
+        }
+        case '/api/stylepreview': {
+          // a small sample of a style (cached), for the style picker
+          const key = String(q.key || ''); if (!/^[\w\-]+$/.test(key)) return send(res, 400, 'bad key');
+          const dir = path.join(os.tmpdir(), 'kobo-style-previews'); fs.mkdirSync(dir, { recursive: true });
+          const p = path.join(dir, key + '.png');
+          if (!fs.existsSync(p)) {
+            const { renderTelops, loadStyles } = await import('../telop/index.js');
+            const st = loadStyles()[key]; if (!st) return send(res, 404, 'no style');
+            const sample = st.kind === 'box' ? '肩書き' : st.kind === 'band' ? 'テロップ' : 'テロップ';
+            await renderTelops({ scale: 0.6, styles: { [key]: st }, items: [{ out: p, style: key, text: sample }] }, { force: true });
+          }
+          return sendFile(req, res, p);
+        }
+        case '/api/telop': {
+          // render one telop (and its motion frames) for the opened plan's case: { plan, text, style, anim }
+          const b = JSON.parse(await body(req) || '{}');
+          const pp = path.resolve(String(b.plan || '')); if (!isAllowed(pp)) return send(res, 403, 'path not allowed');
+          if (!b.text || !b.style) return send(res, 400, 'text and style are needed');
+          const { renderTelops, renderAnim, loadStyles, lintTelop } = await import('../telop/index.js');
+          const st = loadStyles()[b.style]; if (!st) return send(res, 400, 'no such style: ' + b.style);
+          const dir = path.join(caseOf(pp), '_render', 'kobo', 'telops'); fs.mkdirSync(dir, { recursive: true });
+          const h = crypto.createHash('md5').update(`${b.style}|${b.text}|${JSON.stringify(st)}`).digest('hex').slice(0, 12);
+          const png = path.join(dir, `${b.style}_${h}.png`);
+          const [r] = await renderTelops({ scale: 2, styles: { [b.style]: st }, items: [{ out: png, style: b.style, text: b.text }] });
+          let frames = [];
+          if (b.anim) frames = (await renderAnim(png, b.anim, [...String(b.text).replace(/\s/g, '')].length)).frames.map(f => ({ path: f.path, n: f.n, w: f.w, h: f.h }));
+          return json(res, { png, w: r.w, h: r.h, frames, warnings: lintTelop(b.text) });
         }
         case '/api/job': {
           const j = jobs.get(q.id); if (!j) return send(res, 404, 'no such job');

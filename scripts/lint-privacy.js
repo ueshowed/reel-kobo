@@ -24,7 +24,7 @@ if (dl && fs.existsSync(dl)) {
 
 const roots = ['knowledge', 'src', 'bin', 'scripts', 'README.md', '設計.md'];
 const files = [];
-const walk = (p) => { if (!fs.existsSync(p)) return; const st = fs.statSync(p); if (st.isDirectory()) { for (const e of fs.readdirSync(p)) if (e !== 'node_modules') walk(path.join(p, e)); } else if (/\.(md|json|js|txt)$/.test(p) && !p.endsWith('_BRIEF.md')) files.push(p); };
+const walk = (p) => { if (!fs.existsSync(p)) return; const st = fs.statSync(p); if (st.isDirectory()) { for (const e of fs.readdirSync(p)) if (e !== 'node_modules') walk(path.join(p, e)); } else if (/\.(md|json|js|txt|html|ps1)$/.test(p)) files.push(p); };   // no exceptions: a brief listing "names to remove" once carried the names themselves
 for (const r of roots) walk(path.join(PKG_DIR, r));
 let n = 0;
 for (const f of files) {
