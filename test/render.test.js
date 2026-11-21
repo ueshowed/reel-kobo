@@ -1,0 +1,50 @@
+// Renders a tiny plan made on the spot (test video, telop PNG, tone) and checks frames, timing and loudness.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createCanvas } from '@napi-rs/canvas';
+import { runFF } from '../src/ffmpeg.js';
+import { renderPlan, shotFilter } from '../src/render.js';
+
+test('shot framing follows CapCut (scale 1 centred = untouched, zoom = crop+scale)', () => {
+  assert.equal(shotFilter({ s: 1, cx: 0.5, cy: 0.5 }, 2160, 3840, 2160, 3840), '');
+  assert.equal(shotFilter({ s: 1.45, cx: 0.47, cy: 0.43 }, 2160, 3840, 2160, 3840), 'crop=1492:2650:270:326,scale=2164:3842:flags=lanczos+accurate_rnd+full_chroma_int,crop=2160:3840:1:2');
+  assert.match(shotFilter({ s: 1, cx: 0.5, cy: 0.5 }, 1920, 1080, 2160, 3840), /pad=2160:3840/);   // landscape source: letterboxed
+});
+
+test('render: frame count, telop on its exact frame, -14 LUFS', { timeout: 300000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-render-'));
+  try {
+    const vid = path.join(dir, 'src.mp4'), wav = path.join(dir, 'tone.wav'), png = path.join(dir, 'telop.png');
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:r=30:d=3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '18', vid]);
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=440:d=3:sample_rate=48000', '-af', 'volume=-20dB', wav]);
+    const cv = createCanvas(800, 200); const g = cv.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(0, 0, 800, 200);
+    fs.writeFileSync(png, await cv.encode('png'));
+    const plan = {
+      fps: 30, framings: { W: { s: 1, cx: 0.5, cy: 0.5 }, Z: { s: 1.3, cx: 0.5, cy: 0.4 } },
+      videos: { [vid]: { w: 1080, h: 1920, duration: 3 } },
+      shots: [{ src_in: 0, frames: 30, framing: 'W', video: vid, voice: '' }, { src_in: 1, frames: 30, framing: 'Z', video: vid, voice: '' }],
+      images: [{ path: png, w: 800, h: 200, f0: 20, f1: 45, x: 0.5, y: 0.5, width_frac: 800 / 2160 }],
+      sfx: [{ path: wav, duration: 3, f0: 0, volume: 1 }], texts: []
+    };
+    const pp = path.join(dir, 'plan.json'); fs.writeFileSync(pp, JSON.stringify(plan));
+    const out = path.join(dir, 'out.mp4');
+    const r = await renderPlan(pp, { out, preset: 'ultrafast' });
+    assert.equal(r.frames, 60);
+    assert.ok(Math.abs(r.lufs + 14) <= 0.3, 'loudness ' + r.lufs);
+    assert.ok(r.truePeak <= -1, 'true peak ' + r.truePeak);
+    // the red telop: absent on frame 19, present on 20 and 44, gone on 45 (centre pixel's red vs green)
+    const redAt = async (n) => {
+      const raw = await runFF(['-loglevel', 'error', '-i', out, '-vf', `select=eq(n\\,${n}),crop=2:2:1079:1919,format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', '-'], { stdout: 'binary' });
+      return raw;
+    };
+    const f19 = await redAt(19), f20 = await redAt(20), f44 = await redAt(44), f45 = await redAt(45);
+    const isRed = (b) => b.charCodeAt(0) > 200 && b.charCodeAt(1) < 60;
+    assert.equal(isRed(f19), false, 'frame 19 should not have the telop');
+    assert.equal(isRed(f20), true, 'frame 20 should have the telop');
+    assert.equal(isRed(f44), true, 'frame 44 should have the telop');
+    assert.equal(isRed(f45), false, 'frame 45 should not have the telop');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

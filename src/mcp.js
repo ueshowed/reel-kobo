@@ -128,6 +128,36 @@ export async function startMcp() {
     inputSchema: {}
   }, async () => { const r = K.exportContribution(); return text(`${r.count} 個のルールを書き出しました: ${r.file}`); });
 
+  // ---------------------------------------------------------------- render (runs in the background; a 4K render takes minutes)
+  const jobs = new Map(); let jobN = 0;
+  server.registerTool('kobo_render', {
+    title: '計画を動画に書き出す',
+    description: '計画 JSON（カット・テロップ PNG・音。CapCut のタイムラインと同じ形）を、CapCut を使わずに mp4 にする。4K・H.264・30fps・-14 LUFS／-1 dBTP。裏で動くので、返ってきた job を kobo_job で確かめる。proxy=true は 540x960 のテロップなしの下絵（確認画面用）。',
+    inputSchema: {
+      plan: z.string().describe('計画 JSON のフルパス'), out: z.string().optional().describe('出力 mp4 のフルパス（省略: 案件の 出力/ か output/ に <計画名>_kobo.mp4）'),
+      from: z.number().int().min(0).optional(), to: z.number().int().optional(), proxy: z.boolean().optional(),
+      encoder: z.enum(['x264', 'qsv', 'videotoolbox']).optional().describe('x264（既定・高画質）/ qsv（Intel の速い方式）/ videotoolbox（Mac の速い方式）')
+    }
+  }, async (a) => {
+    const { renderPlan } = await import('./render.js');
+    const id = 'r' + (++jobN); const job = { log: [], done: false, report: null, error: null, started: Date.now() };
+    jobs.set(id, job);
+    renderPlan(a.plan, { ...a, onProgress: (s) => job.log.push(s) })
+      .then(r => { job.report = r; }).catch(e => { job.error = e.message; }).finally(() => { job.done = true; });
+    return text(`書き出しを始めました: ${id}。kobo_job で進み具合を確かめる（4K で 1 分の動画なら 3〜6 分）。`);
+  });
+  server.registerTool('kobo_job', {
+    title: '書き出しの進み具合',
+    description: 'kobo_render の job の進み具合と結果（フレーム数・音量・警告）。',
+    inputSchema: { id: z.string() }
+  }, async ({ id }) => {
+    const j = jobs.get(id); if (!j) return text('その job はありません（サーバーが再起動すると消えます）。');
+    const s = Math.round((Date.now() - j.started) / 1000);
+    if (!j.done) return text(`実行中（${s} 秒）\n` + j.log.slice(-6).join('\n'));
+    if (j.error) return text(`失敗しました: ${j.error}\n` + j.log.join('\n'));
+    return text(`できました（${s} 秒）: ${j.report.out}\n` + j.log.join('\n') + '\n\n納品前チェック（rules/checklist.md）を通してから報告すること。');
+  });
+
   for (const rel of K.listDocs()) {
     server.registerResource(rel, `kobo://knowledge/${rel}`, { title: rel, mimeType: 'text/markdown' }, async (uri) => ({ contents: [{ uri: uri.href, text: K.readDoc(rel) }] }));
   }
