@@ -14,7 +14,9 @@
 
 - **構成メモから計画を作る**: AI は「どの秒を使うか・どんなテロップか」だけを書き、切る位置（声の前後の余白、語の途中で切らない）、間の詰め、テロップの出だし（声の頭の 5 フレーム前）と終わり、効果音の間隔、声と BGM の音量は道具が規定どおりに決めます。できた計画は声とテロップを突き合わせ、「言い切る前に切ったカット」「テロップと声のずれ」「テロップの無い発言」を先に出します。
 
-> いまは第 3 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ、参考の読み取りと比較、構成メモからの計画）です。確認画面は順に入ります（`設計.md`）。
+- **確認画面**: ブラウザで計画を開き、下絵の動画の上にテロップを重ねて再生。テロップはドラッグで位置を、タイムラインで出だし・終わりを直せます（カットの頭と再生位置に吸い付く）。保存は新しい版の名前で、4K の書き出しも画面から。
+
+> 第 1〜3 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ、参考の読み取りと比較、構成メモからの計画、確認画面）がそろいました。残りは `設計.md` の「まだ」。
 
 ## 入れ方
 
@@ -55,12 +57,13 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 | `kobo_telop_styles` | テロップの形の一覧と用途 |
 | `kobo_make_telops` | テロップ PNG と動きのコマを作り、計画の images にそのまま入れられる形で返す（文言の警告つき） |
 | `kobo_fonts` | テロップのフォント（Noto Sans JP・Noto Serif JP・M PLUS Rounded 1c、OFL）を入れる |
+| `kobo_editor` | 確認画面を立ち上げて URL を返す |
 | `kobo_build_plan` | 構成メモ（knowledge/storyboard.md）から計画を作り、声とテロップを突き合わせる（裏で動く） |
 | `kobo_analyze_reference` | 参考動画を読み取る（カット・テロップ・音。文字は OS の OCR） |
 | `kobo_reference_style` | 参考のテロップから同じ見た目の形を作り、並べた比較画像を出す |
 | `kobo_compare_reference` | 作った動画と参考を比べる（テンポ・テロップの位置と大きさと時間・動き・音・音量） |
 
-コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`、`npx reel-kobo render 計画.json [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox]`、`npx reel-kobo telop --style br --text "めちゃくちゃ楽しい" --anim slam+shine`、`npx reel-kobo styles`、`npx reel-kobo fonts`、`npx reel-kobo reference 参考.mp4`、`npx reel-kobo refstyle reference.json 5 --text "正しい文字"`、`npx reel-kobo compare 作った.mp4 reference.json`。
+コマンドでも使えます: `npx reel-kobo guide interview`、`npx reel-kobo rules 出だし`、`npx reel-kobo feedback "テロップが遅い"`、`npx reel-kobo render 計画.json [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox]`、`npx reel-kobo telop --style br --text "めちゃくちゃ楽しい" --anim slam+shine`、`npx reel-kobo styles`、`npx reel-kobo fonts`、`npx reel-kobo reference 参考.mp4`、`npx reel-kobo refstyle reference.json 5 --text "正しい文字"`、`npx reel-kobo compare 作った.mp4 reference.json`、`npx reel-kobo build 構成.json --render`、`npx reel-kobo editor --root 案件のフォルダ`（http://127.0.0.1:8765/）。
 
 テロップのフォントは、`REEL_KOBO_FONTS`（フォルダ、複数は区切り文字で）→ `~/.reel-kobo/fonts` → OS のフォントフォルダの順に探します。無ければ `npx reel-kobo fonts` で Google Fonts の公式リポジトリから入れます。自分の形は `~/.reel-kobo/styles.json` に同じ書き方で足せます（同じキーなら上書き）。
 

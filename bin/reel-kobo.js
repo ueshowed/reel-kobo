@@ -88,6 +88,14 @@ switch (cmd) {
     if (f.render) { const { renderPlan } = await import('../src/render.js'); const r = await renderPlan(planOut, { onProgress: out }); out('OUT ' + r.out); }
     break;
   }
+  case 'editor': {
+    // reel-kobo editor [--root folder] [--port 8765] [--allow other-folder]
+    const f = flags(args);
+    const { startEditor } = await import('../src/editor/server.js');
+    const r = await startEditor({ root: f.root || process.cwd(), port: f.port ?? 8765, allow: f.allow ? [String(f.allow)] : [] });
+    out(`editor: ${r.url}   (root ${f.root || process.cwd()})  Ctrl+C で止める`);
+    break;
+  }
   case 'styles': { const { loadStyles } = await import('../src/telop/index.js'); for (const [k, s] of Object.entries(loadStyles())) out(`${k.padEnd(8)} ${s.kind.padEnd(8)} ${s.note || ''}`); break; }
   case 'fonts': { const { downloadFonts } = await import('../src/telop/index.js'); await downloadFonts(out); break; }
   case 'guide': { const { guideText } = await import('../src/mcp.js'); out(guideText(args[0])); break; }

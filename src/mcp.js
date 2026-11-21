@@ -194,6 +194,19 @@ export async function startMcp() {
     }
     return text((warns.length ? '注意:\n' + warns.map(w => '- ' + w).join('\n') + '\n\n' : '') + '計画の images に足すもの:\n' + JSON.stringify(images, null, 1));
   });
+  // ---------------------------------------------------------------- editor
+  let editor = null;
+  server.registerTool('kobo_editor', {
+    title: '確認画面を開く',
+    description: '計画の確認画面（ブラウザ）を立ち上げて URL を返す。プレビューの上でテロップをドラッグして位置を、タイムラインで出だし・終わりを直せる。保存は新しい版の名前で（上書きしない）、4K の書き出しも画面から。root は案件フォルダ（edit_plans/ がある所）か、その上のフォルダ。',
+    inputSchema: { root: z.string().describe('案件フォルダか、案件フォルダを並べた親フォルダ'), plan: z.string().optional().describe('開く計画のフルパス'), port: z.number().int().optional() }
+  }, async ({ root, plan, port }) => {
+    const { startEditor } = await import('./editor/server.js');
+    if (!editor) editor = await startEditor({ root, port: port ?? 0 });
+    const url = editor.url + (plan ? '?plan=' + encodeURIComponent(plan) : '');
+    return text(`確認画面: ${url}\n（このサーバーが動いている間だけ開ける。ユーザーにこの URL を伝えるか、ブラウザで開く）`);
+  });
+
   // ---------------------------------------------------------------- storyboard -> plan
   server.registerTool('kobo_build_plan', {
     title: '構成メモから計画を作る',
