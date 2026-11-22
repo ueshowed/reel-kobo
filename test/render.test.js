@@ -5,13 +5,33 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
-import { runFF } from '../src/ffmpeg.js';
+import { runFF, mediaInfo } from '../src/ffmpeg.js';
 import { renderPlan, shotFilter } from '../src/render.js';
 
 test('shot framing follows CapCut (scale 1 centred = untouched, zoom = crop+scale)', () => {
   assert.equal(shotFilter({ s: 1, cx: 0.5, cy: 0.5 }, 2160, 3840, 2160, 3840), '');
   assert.equal(shotFilter({ s: 1.45, cx: 0.47, cy: 0.43 }, 2160, 3840, 2160, 3840), 'crop=1492:2650:270:326,scale=2164:3842:flags=lanczos+accurate_rnd+full_chroma_int,crop=2160:3840:1:2');
   assert.match(shotFilter({ s: 1, cx: 0.5, cy: 0.5 }, 1920, 1080, 2160, 3840), /pad=2160:3840/);   // landscape source: letterboxed
+});
+
+test('a phone video stored landscape with a rotation is placed upright (no letterbox)', { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-rot-'));
+  try {
+    const a = path.join(dir, 'a.mp4'), vid = path.join(dir, 'rot.mp4');
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=384x216:r=30:d=1', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', a]);
+    await runFF(['-loglevel', 'error', '-y', '-display_rotation', '90', '-i', a, '-c', 'copy', vid]);
+    const mi = mediaInfo(vid);
+    assert.deepEqual([mi.w, mi.h, Math.abs(mi.rot)], [216, 384, 90]);
+    const plan = { fps: 30, framings: { W: { s: 1, cx: 0.5, cy: 0.5 } }, videos: { [vid]: { w: 216, h: 384, duration: 1 } }, shots: [{ src_in: 0, frames: 10, framing: 'W', video: vid, voice: '' }], images: [], sfx: [], texts: [] };
+    const pp = path.join(dir, 'plan.json'); fs.writeFileSync(pp, JSON.stringify(plan));
+    const out = path.join(dir, 'out.mp4');
+    const r = await renderPlan(pp, { out, proxy: true, preset: 'ultrafast' });
+    assert.equal(r.frames, 10);
+    assert.ok(!r.warnings.some(w => w.includes('大きさ')), r.warnings.join(' / '));
+    // the top edge is the video, not a black bar
+    const raw = await runFF(['-loglevel', 'error', '-i', out, '-vf', 'select=eq(n\\,5),crop=2:2:iw/2:4,format=rgb24', '-frames:v', '1', '-f', 'rawvideo', '-'], { stdout: 'binary' });
+    assert.ok(raw.charCodeAt(0) > 180, 'top edge should be red, got ' + raw.charCodeAt(0));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('render: frame count, telop on its exact frame, -14 LUFS', { timeout: 300000 }, async () => {

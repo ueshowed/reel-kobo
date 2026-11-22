@@ -45,6 +45,10 @@ export function mediaInfo(file) {
   m = o.match(/Video: .*?([\d.]+) fps/); if (m) info.fps = +m[1];
   m = o.match(/Audio: .*?Hz, (mono|stereo|[\d.]+)/); if (m) info.ch = m[1] === 'mono' ? 1 : 2;
   m = o.match(/rotate\s*:\s*(-?\d+)|displaymatrix: rotation of (-?[\d.]+)/); if (m) info.rot = +(m[1] || m[2]);
+  // phones store portrait video as landscape + a rotation; ffmpeg turns the frames upright when decoding, so the
+  // size we place and crop by is the upright one (coded_w/coded_h keep the stored size)
+  if (Math.abs(Math.round(info.rot)) % 180 === 90) { info.coded_w = info.w; info.coded_h = info.h; [info.w, info.h] = [info.h, info.w]; }
+  m = o.match(/Video: [^\n]*?(bt2020[^,)]*|arib-std-b67|smpte2084)/); if (m) info.hdr = /arib-std-b67/.test(o) ? 'hlg' : /smpte2084/.test(o) ? 'pq' : 'bt2020';
   infoCache.set(file, info);
   return info;
 }

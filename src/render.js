@@ -114,6 +114,7 @@ export async function renderPlan(planPath, opt = {}) {
     const pv = plan.videos && plan.videos[sg.video];
     if (pv && mi.w && (pv.w !== mi.w || pv.h !== mi.h)) warn.push(`計画の大きさ (${pv.w}x${pv.h}) とファイル (${mi.w}x${mi.h}) が違う: ${path.basename(vp)}`);
     if (!sw && pv) { sw = pv.w; sh = pv.h; }
+    if (mi.hdr && !warn.some(w => w.includes(path.basename(vp)) && w.includes('HDR'))) warn.push(`HDR の素材（${mi.hdr}）を色の変換なしで SDR にしている（色が浅く見えることがある）: ${path.basename(vp)}`);
     const sfps = mi.fps || fps;
     const x = sg.src * sfps;
     const rule = opt.frameRule || 'ceil';
