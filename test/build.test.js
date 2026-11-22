@@ -53,3 +53,39 @@ test('build: cuts snap to the voice, pauses are cut, telops start 5 frames befor
     assert.ok(voiceCheck(b2, sb2).some(v => v.kind === 'cut-ends-mid-speech'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('build: short syllables between pauses are kept; onset, insert, no_telop and BGM fade', { timeout: 300000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-build2-'));
+  try {
+    const vid = path.join(dir, 'src.mp4'), png = path.join(dir, 'photo.png'), bgm = path.join(dir, 'bgm.wav');
+    // voice: 0.5-1.0, a 0.04 s syllable at 1.12 (「と」), 1.5-2.0, 2.22-2.32 (a 0.1 s syllable after a closure), 2.6-3.2
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=540x960:r=30:d=4', '-f', 'lavfi', '-i',
+      "aevalsrc=0.3*sin(2*PI*440*t)*(between(t\\,0.5\\,1.0)+between(t\\,1.12\\,1.16)+between(t\\,1.5\\,2.0)+between(t\\,2.22\\,2.32)+between(t\\,2.6\\,3.2)):s=48000:d=4",
+      '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', vid]);
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=220:d=8:sample_rate=48000', bgm]);
+    const { createCanvas } = await import('@napi-rs/canvas');
+    const cv = createCanvas(300, 200); const g = cv.getContext('2d'); g.fillStyle = '#3366cc'; g.fillRect(0, 0, 300, 200); fs.writeFileSync(png, await cv.encode('png'));
+    const an = path.join(dir, '_analysis', 'src'); fs.mkdirSync(an, { recursive: true });
+    fs.writeFileSync(path.join(an, 'whisper.json'), JSON.stringify({ transcription: [] }));
+    const sb = {
+      fps: 30, sources: { A: vid }, framings: { W: { s: 1, cx: 0.5, cy: 0.5 } },
+      cuts: [{ src: 'A', in: 0.3, out: 3.4, framing: 'W' }, { src: 'A', in: 3.4, out: 3.9, framing: 'W', no_telop: true }],
+      telops: [{ text: 'はじめ', style: 'a', cut: 0, onset: 0.5 }, { text: 'つぎ', style: 'a', cut: 0, onset: 1.5, insert: { png, y: 0.78 } }],
+      bgm: { path: bgm, start: 0, lufs: -30 },
+      out_dir: path.join(dir, 'edit')
+    };
+    const b = await buildPlan(sb, {});
+    const P = b.pieces.filter(p => p.cut === 0).map(p => [p.a, p.b]);
+    // the 0.12 s and 0.34 s gaps around 「と」 and the closure before the 0.1 s syllable are not cut out
+    assert.ok(P.some(([x, y]) => x <= 1.12 && y >= 1.16), 'the 0.04 s syllable is kept: ' + JSON.stringify(P));
+    assert.ok(P.some(([x, y]) => x <= 2.22 && y >= 2.32), 'the 0.1 s syllable is kept: ' + JSON.stringify(P));
+    const T = b.report.telops;
+    const p0 = b.pieces.find(p => p.cut === 0 && p.a <= 1.5 && p.b > 1.5);
+    assert.equal(T[1].f0, p0.f0 + Math.round((1.5 - p0.a) * 30) - 5, 'onset is the voice head: 5 frames before it');
+    const ins = b.plan.images.find(im => im.layer === 'insert');
+    assert.ok(ins, 'insert image added');
+    assert.deepEqual([ins.f0, ins.f1], [T[1].f0, T[1].f1], 'insert comes and goes with its telop');
+    assert.equal(b.plan.bgm.fade_out, 1.5);
+    assert.ok(!voiceCheck(b, sb).some(v => v.kind === 'voice-without-telop' && parseFloat(v.at) >= b.pieces.find(p => p.cut === 1).f0 / 30 - 0.01), 'no_telop cut is not reported');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

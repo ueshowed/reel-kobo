@@ -19,9 +19,11 @@ export function whisperPaths() {
 
 // tokens: [{ t (s), text }], segments: [{ from, to, text }]
 export function parseWhisper(j) {
-  const tokens = [], segments = []; let prev = '';
+  const tokens = [], segments = []; let prev = '', prevTo = -1e9;
   for (const s of j.transcription || []) {
-    const tx = (s.text || '').trim(); if (!tx || tx === prev) continue; prev = tx;
+    // whisper sometimes repeats a segment: drop it only when it follows right after (a later one with the same words
+    // can be the real line, e.g. a question asked quietly first while getting ready, then for real)
+    const tx = (s.text || '').trim(); if (!tx || (tx === prev && s.offsets.from / 1000 - prevTo < 1)) continue; prev = tx; prevTo = s.offsets.to / 1000;
     segments.push({ from: s.offsets.from / 1000, to: s.offsets.to / 1000, text: tx.replace(/\s/g, '') });
     for (const tk of s.tokens || []) {
       if (/^\[_/.test(tk.text)) continue;

@@ -34,6 +34,22 @@ test('a phone video stored landscape with a rotation is placed upright (no lette
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('BGM fades out over its last fade_out seconds', { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-fade-'));
+  try {
+    const vid = path.join(dir, 'v.mp4'), bgm = path.join(dir, 'bgm.wav');
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=gray:s=1080x1920:r=30:d=4', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', vid]);
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=330:d=6:sample_rate=48000', bgm]);
+    const plan = { fps: 30, framings: { W: { s: 1, cx: 0.5, cy: 0.5 } }, videos: { [vid]: { w: 1080, h: 1920, duration: 4 } }, shots: [{ src_in: 0, frames: 90, framing: 'W', video: vid, voice: '' }], images: [], sfx: [], texts: [], bgm: { path: bgm, src_start: 0, volume: 0.3, mute: [], fade_out: 1.5 } };
+    const pp = path.join(dir, 'plan.json'); fs.writeFileSync(pp, JSON.stringify(plan));
+    const out = path.join(dir, 'out.mp4');
+    await renderPlan(pp, { out, proxy: true, preset: 'ultrafast' });
+    const rms = async (ss, t) => { const o = await runFF(['-ss', String(ss), '-t', String(t), '-i', out, '-af', 'astats=measure_overall=RMS_level:measure_perchannel=none', '-f', 'null', '-']); const m = o.match(/RMS level dB:\s*(-?[\d.]+|-inf)/); return m && m[1] !== '-inf' ? +m[1] : -120; };
+    const mid = await rms(0.5, 0.5), end = await rms(2.85, 0.1);
+    assert.ok(end < mid - 12, `end ${end} dB should be well under the middle ${mid} dB`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('render: frame count, telop on its exact frame, -14 LUFS', { timeout: 300000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-render-'));
   try {

@@ -72,7 +72,9 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
     const db = await envelope(voice), dbc = await envelope(voice, { low: 2000, high: 8000 });
     const thr = Math.min(-30, Math.max(-50, voiceThreshold(db))), thrC = Math.min(-34, Math.max(-55, voiceThreshold(dbc, 8)));
     let tr = null; try { tr = await transcribe(voice, { onProgress: log }); } catch (e) { warn.push(`文字起こしなし（${key}）: ${e.message}`); }
-    S[key] = { key, video, voice, lag: +(s.lag || 0), vi, db, dbc, thr, thrC, isl: islands(db, thr), tokens: tr ? tr.tokens : [] };
+    // isl: speech runs of 60 ms or more (word level); islFine: 30 ms or more, for the jet cut, so that a short syllable
+    // between two pauses (「と」 in 「ぜひ と って」, 0.04 s) is not taken for silence and cut away
+    S[key] = { key, video, voice, lag: +(s.lag || 0), vi, db, dbc, thr, thrC, isl: islands(db, thr), islFine: islands(db, thr, 10, 3), tokens: tr ? tr.tokens : [] };
     log(`source ${key}: ${vi.w}x${vi.h} ${vi.dur.toFixed(1)} s, voice threshold ${thr.toFixed(1)} dB, ${S[key].isl.length} speech runs, ${S[key].tokens.length} tokens`);
   }
   // voice-time <-> video-time: video_t = voice_t + lag
@@ -98,7 +100,9 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   };
   const riseAfter = (s, i, lvl) => { for (let k = i; k < Math.min(s.db.length, i + 60); k++) if (s.db[k] > lvl) return k / 100; return i / 100; };
   const fallBefore = (s, i, lvl) => { for (let k = i; k > Math.max(0, i - 60); k--) if (s.db[k] > lvl) return (k + 1) / 100; return i / 100; };
-  const consonantAfter = (s, t, max = 0.12) => { let u = t; for (let i = Math.round(t * 100); i < Math.round((t + max) * 100) && i < s.dbc.length; i++) { if (s.dbc[i] > s.thrC) u = (i + 1) / 100; else break; } return u; };
+  // a voiceless ending (「す」 of 「思います」) can start a frame or two under the threshold: allow two quiet frames
+  const consonantAfter = (s, t, max = 0.12) => { let u = t, miss = 0; for (let i = Math.round(t * 100); i < Math.round((t + max) * 100) && i < s.dbc.length; i++) { if (s.dbc[i] > s.thrC) { u = (i + 1) / 100; miss = 0; } else if (++miss > 2) break; } return u; };
+  const voicedIn = (s, i0, i1) => { const out = []; for (let k = Math.max(0, i0); k <= Math.min(s.db.length - 1, i1); k++) if (s.db[k] > s.thr) out.push(k); return out; };
 
   // ---------------------------------------------------------------- cuts -> pieces
   const pieces = []; let f = 0;
@@ -111,14 +115,20 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
       // wants out), as a person reading the loudness graph would. Outside speech: 0.06 s before the next voice.
       const inI = islAt(s, a);
       if (inI) {
-        const d = dipNear(s, a, 0.25, 0.10);
+        let d = dipNear(s, a, 0.25, 0.10);
+        // the dip is after the given second, and there is voice in between: that voice is the head of what the AI
+        // wanted (a short syllable before a closure), so cut before it instead
+        if (d && d.i > a * 100 + 2) { const v = voicedIn(s, Math.round(a * 100), d.i - 3); if (v.length) { const d2 = dipNear(s, v[0] / 100 - 0.02, 0.25, 0); d = d2; if (!d2) a = consonantBefore(s, v[0] / 100) - padIn; } }
         if (d) { const on = riseAfter(s, d.i, d.v + 6); a = Math.max(d.i / 100, consonantBefore(s, on) - padIn); }
         else if (a * 100 - inI[0] <= 30) a = consonantBefore(s, inI[0] / 100) - padIn;
         else warn.push(`cut ${ci}: 入りが言葉の途中かもしれない（${(+c.in).toFixed(2)}。近くに音の谷がない）`);
       } else { const n = nextIsl(s, a); if (n && n[0] / 100 - a <= 0.5 && n[0] / 100 < b) a = Math.max(a, consonantBefore(s, n[0] / 100) - padIn); }
       const outI = islAt(s, b);
       if (outI) {
-        const d = dipNear(s, b, 0.10, 0.25);
+        let d = dipNear(s, b, 0.10, 0.25);
+        // the dip is before the given second, and there is voice in between (「て」 after the closure of 「っ」 in
+        // 「なのかなって」): keep that syllable and end at the next dip after it
+        if (d && d.i < b * 100 - 2) { const v = voicedIn(s, d.i + 3, Math.round(b * 100)); if (v.length) { const last = v[v.length - 1]; const d2 = dipNear(s, last / 100 + 0.02, 0, 0.25); d = d2; if (!d2) b = consonantAfter(s, (last + 1) / 100) + padOut; } }
         if (d) { const off = fallBefore(s, d.i, d.v + 6); b = Math.min(d.i / 100 + 0.01, consonantAfter(s, off) + padOut); }
         else if (outI[1] - b * 100 <= 30) b = consonantAfter(s, outI[1] / 100) + padOut;
         else warn.push(`cut ${ci}: 終わりが言葉の途中かもしれない（${(+c.out).toFixed(2)}。近くに音の谷がない）`);
@@ -128,18 +138,21 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
     // jet cut: pauses >= jetGap inside become cuts
     let parts = [[a, b]];
     if (c.jet !== false && !c.mute) {
-      const inside = s.isl.filter(([x, y]) => y / 100 > a && x / 100 < b).map(([x, y]) => [Math.max(a, x / 100), Math.min(b, y / 100)]);
+      const inside = s.islFine.filter(([x, y]) => y / 100 > a && x / 100 < b).map(([x, y]) => [Math.max(a, x / 100), Math.min(b, y / 100)]);
       parts = []; let cur = a;
       for (let k = 0; k + 1 < inside.length; k++) {
         const gapS = inside[k][1], gapE = inside[k + 1][0];
-        if (gapE - gapS >= jetGap) { const e = consonantAfter(s, gapS) + padOut, n0 = consonantBefore(s, gapE) - padIn; if (e < n0) { parts.push([cur, e]); cur = n0; } }
+        // a short pause next to a short run is inside one word (the closure of 「っ」 in 「楽しかった」, a particle):
+        // cutting it shortens the word or drops the syllable
+        const syllable = gapE - gapS < 0.35 && (inside[k][1] - inside[k][0] < 0.18 || inside[k + 1][1] - inside[k + 1][0] < 0.18);
+        if (gapE - gapS >= jetGap && !syllable) { const e = consonantAfter(s, gapS) + padOut, n0 = consonantBefore(s, gapE) - padIn; if (e < n0) { parts.push([cur, e]); cur = n0; } }
       }
       parts.push([cur, b]);
     }
     const kept = [];
     for (const [x, y] of parts) {
       const n = Math.round((y - x) * fps); if (n < 2) continue;
-      pieces.push({ cut: ci, src: c.src, a: r3(x), b: r3(x + n / fps), f0: f, n, framing: c.framing, mute: !!c.mute, blur: c.blur, note: c.note || '' });
+      pieces.push({ cut: ci, src: c.src, a: r3(x), b: r3(x + n / fps), f0: f, n, framing: c.framing, mute: !!c.mute, noTelop: !!c.no_telop, blur: c.blur, note: c.note || '' });
       kept.push([r3(x), r3(x + n / fps)]); f += n;
     }
     notes.push(`cut ${ci} ${c.src} ${(+c.in).toFixed(2)}-${(+c.out).toFixed(2)} -> ${kept.map(([x, y]) => `${(x + s.lag).toFixed(2)}-${(y + s.lag).toFixed(2)}`).join(' + ')}${c.note ? '  ' + c.note : ''}`);
@@ -158,11 +171,17 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   // ---------------------------------------------------------------- telops (captions): word head -> frame
   const subs = []; const usedTok = {};
   for (const [ti, t] of (sb.telops || []).entries()) {
-    let ci = t.cut;
-    if (ci == null && t.at != null) ci = sb.cuts.findIndex(c => +t.at >= +c.in && +t.at < +c.out);
-    if (ci == null || ci < 0) { warn.push(`telop ${ti}「${t.text}」: cut か at が要る`); continue; }
+    let ci = t.cut; const near = t.onset ?? t.at;
+    if (ci == null && near != null) ci = sb.cuts.findIndex(c => +near >= +c.in && +near < +c.out);
+    if (ci == null || ci < 0) { warn.push(`telop ${ti}「${t.text}」: cut か at / onset が要る`); continue; }
     const c = sb.cuts[ci], s = S[c.src]; const ps = pieces.filter(p => p.cut === ci); if (!ps.length) continue;
     let tw = null, how = '';
+    // onset: the second the voice starts (read on the loudness graph), used as it is.
+    // at: a word time like a transcript token (they run 0.1-0.2 s late): the speech run near it is searched
+    if (t.onset != null) {
+      const on = +t.onset - s.lag; const vf = toFrame(ci, on), head = cutHead(ci);
+      subs.push({ ti, t, ci, f0: vf - head <= lead ? head : vf - lead, voiceFrame: vf, onset: on, how: 'onset' }); usedTok[ci] = on + 0.15; continue;
+    }
     if (t.at != null) { tw = +t.at - s.lag; how = 'at'; }
     else if (s.tokens.length) {
       // the telop's words in the transcript of this cut, after the previous telop of the same cut (tokens are ~0.1-0.2 s late).
@@ -215,7 +234,7 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   }
 
   // ---------------------------------------------------------------- PNGs
-  const images = []; const telopReport = [];
+  const images = []; const telopReport = []; const insertSfx = [];
   const telDir = path.join(outDir, 'telop');
   for (const o of subs) {
     const r = await makeTelop({ text: o.t.text, style: o.t.style, outDir: telDir, f0: o.f0, f1: o.f1, x: o.t.x ?? 0.5, y: o.t.y ?? sb.caption_y ?? 0.55, anim: o.t.anim, layer: o.t.layer || 'sub', styles: sb.styles });
@@ -223,6 +242,21 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
     for (const w of lintTelop(o.t.text, { f0: o.f0, f1: o.f1, fps })) warn.push(`「${o.t.text.replace(/\n/g, ' ')}」: ${w}`);
     if (r.wide) warn.push(`「${o.t.text.replace(/\n/g, ' ')}」: 画面幅の 96% を超える`);
     telopReport.push({ text: o.t.text, style: o.t.style, f0: o.f0, f1: o.f1, voice_frame: o.voiceFrame, how: o.how });
+    // a picture shown exactly while this telop is on (rule: an insert comes and goes with the telop), on the talking
+    // picture below the caption row, with a thin white frame
+    if (o.t.insert) {
+      const ins = typeof o.t.insert === 'string' ? { png: o.t.insert } : o.t.insert;
+      if (!ins.png || !fs.existsSync(ins.png)) { warn.push(`「${o.t.text.replace(/\n/g, ' ')}」: 挿絵が見つからない: ${ins.png}`); continue; }
+      const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+      const im = await loadImage(fs.readFileSync(ins.png)); const wf = ins.width ?? 0.5;
+      const W = Math.round(2160 * wf), bd = Math.max(6, Math.round(W * (ins.border ?? 0.012))), iw = W - 2 * bd, ih = Math.round(iw * im.height / im.width);
+      const cv = createCanvas(W, ih + 2 * bd), g = cv.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, ih + 2 * bd); g.drawImage(im, bd, bd, iw, ih);
+      const insDir = path.join(outDir, 'inserts'); fs.mkdirSync(insDir, { recursive: true });
+      const op = path.join(insDir, path.basename(ins.png).replace(/\.\w+$/, '') + '_framed.png'); fs.writeFileSync(op, await cv.encode('png'));
+      images.push({ path: op.replace(/\\/g, '/'), w: W, h: ih + 2 * bd, f0: o.f0, f1: o.f1, x: ins.x ?? 0.5, y: ins.y ?? 0.745, width_frac: wf, layer: 'insert' });
+      if (ins.sfx) insertSfx.push({ spec: ins.sfx, f0: o.f0, why: 'insert ' + path.basename(ins.png) });
+      if ((ins.y ?? 0.745) - (ih + 2 * bd) / 3840 / 2 < (o.t.y ?? sb.caption_y ?? 0.55) + 0.03) warn.push(`「${o.t.text.replace(/\n/g, ' ')}」: 挿絵が字幕の段にかかっているかもしれない（y を下げる）`);
+    }
   }
   for (const ov of sb.overlays || []) {
     const f0 = ov.from != null ? cutHead(ov.from) : 0, f1 = ov.to != null ? (cutHead(ov.to) ?? total) : total;
@@ -240,6 +274,7 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   };
   if (sb.open_sfx) addSfx(sb.open_sfx, 0, 'open');
   for (const o of subs) if (o.t.sfx) addSfx(o.t.sfx, o.f0, o.t.text);
+  for (const x of insertSfx) if (!subs.some(o => o.t.sfx && o.f0 === x.f0)) addSfx(x.spec, x.f0, x.why);   // one sound per moment: the telop's own wins
   sfx.sort((x, y) => x.f0 - y.f0);
   for (let i = 1; i < sfx.length; i++) if (sfx[i].f0 - sfx[i - 1].f0 < 0.6 * fps) warn.push(`効果音が 0.6 秒より近い: ${(sfx[i].f0 / fps).toFixed(2)} s（${sfx[i].why}）`);
 
@@ -264,7 +299,8 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   if (sb.bgm) {
     const bp = path.resolve(sb.bgm.path); const st = +(sb.bgm.start || 0);
     const I = await lufsOfRanges(bp, [[st, st + total / fps]]);
-    plan.bgm = { path: bp.replace(/\\/g, '/'), src_start: st, volume: r3(Math.pow(10, ((sb.bgm.lufs ?? -30) - I) / 20)), mute: sb.bgm.mute || [] };
+    // fade_out: rule sound-031 (fade over the last 1.5 s). 0 when the file already fades
+    plan.bgm = { path: bp.replace(/\\/g, '/'), src_start: st, volume: r3(Math.pow(10, ((sb.bgm.lufs ?? -30) - I) / 20)), mute: sb.bgm.mute || [], fade_out: sb.bgm.fade_out ?? 1.5 };
     notes.push(`BGM: ${I.toFixed(1)} LUFS -> ${sb.bgm.lufs ?? -30} (x${plan.bgm.volume})`);
   }
   const report = { frames: total, seconds: r3(total / fps), pieces: pieces.length, cuts: notes, telops: telopReport, sfx: sfx.map(x => `${(x.f0 / fps).toFixed(2)} s ${path.basename(x.path)} x${x.volume}`), warnings: warn };

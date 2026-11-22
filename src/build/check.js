@@ -28,7 +28,7 @@ export function voiceCheck(built, sb) {
       const a = Math.max(p.a, x / 100), b = Math.min(p.b, y / 100); if (b - a < 0.25) continue;
       const fa = p.f0 + Math.round((a - p.a) * fps), fb = p.f0 + Math.round((b - p.a) * fps);
       const words = tokensIn(p.src, a, b);
-      if (!report.telops.some(t => t.f0 < fb && t.f1 > fa)) out.push({ kind: 'voice-without-telop', at: sec(fa), heard: words, msg: '話しているのにテロップが無い' });
+      if (!p.noTelop && !report.telops.some(t => t.f0 < fb && t.f1 > fa)) out.push({ kind: 'voice-without-telop', at: sec(fa), heard: words, msg: '話しているのにテロップが無い' });
       if (!norm(words) && s.tokens.length) out.push({ kind: 'voice-without-words', at: sec(fa), seconds: +(b - a).toFixed(2), msg: '声があるのに文字起こしに言葉が無い（つなぎ言葉? 残すか切るか耳で確かめる）' });
     }
   }

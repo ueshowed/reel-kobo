@@ -1,7 +1,7 @@
 // Render an edit plan (the JSON that CapCut timelines are built from) straight to an mp4 — Windows and macOS.
 // Placement follows CapCut: framing {s, cx, cy} (s = 1 is the source fitted inside the canvas, (cx, cy) of the source
 // goes to the canvas centre), images {x, y, width_frac} centred, fade_in / fade_out in seconds, layers packed into tracks
-// (later tracks on top), bgm {path, src_start, volume, mute}, sfx {path, f0, volume, length|duration}.
+// (later tracks on top), bgm {path, src_start, volume, mute, fade_out (s)}, sfx {path, f0, volume, length|duration}.
 // Matched frame by frame against CapCut 9.8 exports:
 //   - a shot starts on the first source frame at or after src_in
 //   - image switches land exactly on their frame (images in ffconcat need "option framerate")
@@ -207,7 +207,9 @@ export async function renderPlan(planPath, opt = {}) {
     const b = plan.bgm; let cur = 0; const spans = [];
     for (const m of (b.mute || []).filter(Boolean)) { spans.push([cur, m[0] | 0]); cur = m[1] | 0; }
     spans.push([cur, total]);
-    for (const [a0, a1] of spans) if (a1 > a0) aud.push({ path: b.path, ss: +b.src_start + a0 / fps, len: (a1 - a0) / fps, at: a0 / fps, vol: +b.volume, fade: false });
+    // fade_out (s): the BGM fades over the last seconds of the video (rule: about 1.5 s); 0 / missing = cut at the end
+    const fo = Math.max(0, +(b.fade_out || 0));
+    for (const [a0, a1] of spans) if (a1 > a0) aud.push({ path: b.path, ss: +b.src_start + a0 / fps, len: (a1 - a0) / fps, at: a0 / fps, vol: +b.volume, fade: false, fadeOut: a1 === total && fo > 0 ? Math.min(fo, (a1 - a0) / fps) : 0 });
   }
   for (const fx of (plan.sfx || []).filter(Boolean)) {
     let len = +(fx.length ?? fx.duration); const at = (fx.f0 | 0) / fps;
@@ -222,7 +224,7 @@ export async function renderPlan(planPath, opt = {}) {
       const ap = local(a.path); if (!fs.existsSync(ap)) throw new Error('音がありません: ' + ap);
       const mono = mediaInfo(ap).ch === 1;
       ain.push('-ss', N(a.ss), '-t', N(a.len + 0.05), '-i', ap);
-      const fd = a.fade ? `,afade=t=in:d=0.002,afade=t=out:st=${N(a.len - 0.002)}:d=0.002` : '';
+      const fd = (a.fade ? `,afade=t=in:d=0.002,afade=t=out:st=${N(a.len - 0.002)}:d=0.002` : '') + (a.fadeOut ? `,afade=t=out:st=${N(a.len - a.fadeOut)}:d=${N(a.fadeOut)}` : '');
       const dl = Math.round(a.at * 48000);
       afc.push(`[${k}:a]${mono ? 'pan=stereo|c0=c0|c1=c0,' : ''}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${N(a.len)},asetpts=PTS-STARTPTS${fd},volume=${N(a.vol)},adelay=${dl}S|${dl}S[a${k}]`);
     });
