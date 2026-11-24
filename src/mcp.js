@@ -5,6 +5,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import * as K from './knowledge.js';
+import { kindsOf, KIND_LABEL } from './check/kinds.js';
+
+// feedback of a kind the machine checks -> say where; a kind no machine checks -> a candidate for a new check
+function checkNote(t) {
+  const ks = kindsOf(t); if (!ks.length) return '';
+  const m = ks.filter(k => KIND_LABEL[k].machine), e = ks.filter(k => !KIND_LABEL[k].machine);
+  return (m.length ? `\n機械チェック: 次の版から ${m.map(k => KIND_LABEL[k].where).join('、')} で見る（Check-All / kobo_precheck）。` : '') +
+    (e.length && !m.length ? `\nチェック候補: ${e.map(k => KIND_LABEL[k].label).join('・')} は機械では見ていない。秒・音量・位置で測れる形にできるなら precheck（src/check/precheck.js）に足す。` : '');
+}
 
 const pkg = JSON.parse(fs.readFileSync(path.join(K.PKG_DIR, 'package.json'), 'utf8'));
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
@@ -82,7 +91,7 @@ export async function startMcp() {
     if (repeats.length) lines.push(`⚠ 前にも似た指摘があります: ${repeats.join(', ')}（繰り返し。ルールにするべき）`);
     if (related.length) lines.push('⚠ 既にあるルールに近い指摘です。守れていなかった可能性があります:\n' + related.map(x => K.formatRule(x.r)).join('\n'));
     else lines.push('近いルールはまだありません。kobo_learn で新しいルールにできます。');
-    return text(lines.join('\n'));
+    return text(lines.join('\n') + checkNote(a.text));
   });
 
   server.registerTool('kobo_learn', {
@@ -96,10 +105,21 @@ export async function startMcp() {
       const rel = K.relatedRules(f.text, 3);
       return `## ${f.id}（${f.time.slice(0, 10)}${f.version ? ' ' + f.version : ''}${f.at ? ' @' + f.at : ''}）\n${f.text}` +
         (f.repeats?.length ? `\n繰り返し: ${f.repeats.join(', ')}` : '') +
-        (rel.length ? '\n近いルール:\n' + rel.map(x => K.formatRule(x.r)).join('\n') : '\n近いルール: なし');
+        (rel.length ? '\n近いルール:\n' + rel.map(x => K.formatRule(x.r)).join('\n') : '\n近いルール: なし') + checkNote(f.text);
     });
     return text(`${open.length} 件。\n各指摘について「新しいルール」「既にあるルールの書き換え（同じ id で kobo_add_rule）」「ルールにしない」のどれかを決める。` +
       'ルールは短い言い切り＋理由＋確かめ方（auto/visual/ear）、数値があれば params に入れる。案件名・人名は入れない。\n\n' + out.join('\n\n'));
+  });
+
+  server.registerTool('kobo_precheck', {
+    title: '見せる前の先回りチェック',
+    description: '計画 JSON（CapCut の Build・Render-Plan・kobo_render と同じもの）を、ユーザーに見せる前に機械で調べる。声の切れ目（語頭・語尾の欠け、次の言葉のうなり、素材の重なり）、フィラー・言い直しの残り、BGM（声との差・途切れ・つなぎ・頭の打音）、効果音（効果音ラボ以外・0.6 秒・1 文節 1 つ・多すぎ・冒頭）、寄りから引きへの戻り、この案件のまだ閉じていない指摘。NG は直してから見せる。WARN は耳と目で確かめる。CapCut 版は Check-All が自動で呼ぶ。',
+    inputSchema: { plan: z.string().describe('計画 JSON のパス'), type: typeEnum.optional(), project: z.string().optional().describe('案件フォルダ（省略時は計画の 2 つ上）') }
+  }, async (a) => {
+    const { precheck, writeReport } = await import('./check/precheck.js');
+    const r = await precheck(a.plan, { type: a.type, project: a.project });
+    const o = writeReport(r, path.join(a.project || path.dirname(path.dirname(path.resolve(a.plan))), '_check', r.name));
+    return text(r.text + '\n\nOUT ' + o);
   });
 
   server.registerTool('kobo_add_rule', {

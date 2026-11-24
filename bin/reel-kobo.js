@@ -130,12 +130,32 @@ switch (cmd) {
     out(`editor: ${r.url}   (root ${f.root || process.cwd()})  Ctrl+C で止める`);
     break;
   }
+  case 'precheck': {
+    // reel-kobo precheck <計画.json> [--type interview] [--project 案件フォルダ] [--out フォルダ]
+    const f = flags(args); const path = await import('node:path');
+    if (!f._[0]) { out('使い方: reel-kobo precheck <計画.json> [--type interview] [--project 案件フォルダ] [--out 出力フォルダ]（声の切れ目・フィラー・BGM・効果音・寄り引き・前回の指摘を、見せる前に機械で探す）'); break; }
+    const { precheck, writeReport } = await import('../src/check/precheck.js');
+    const t0 = Date.now();
+    const r = await precheck(f._[0], { type: f.type, project: f.project, onProgress: f.quiet ? null : (s) => process.stderr.write(s + '\n') });
+    const proj = f.project ? String(f.project) : path.dirname(path.dirname(path.resolve(f._[0])));
+    const o = writeReport(r, f.out ? String(f.out) : path.join(proj, '_check', r.name));
+    out(r.text); out(`\nOUT ${o}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    process.exitCode = r.counts.NG ? 2 : 0;
+    break;
+  }
   case 'styles': { const { loadStyles } = await import('../src/telop/index.js'); for (const [k, s] of Object.entries(loadStyles())) out(`${k.padEnd(8)} ${s.kind.padEnd(8)} ${s.note || ''}`); break; }
   case 'fonts': { const { downloadFonts } = await import('../src/telop/index.js'); await downloadFonts(out); break; }
   case 'guide': { const { guideText } = await import('../src/mcp.js'); out(guideText(args[0])); break; }
   case 'rules': { const rs = K.findRules({ query: args.join(' ') || undefined }); out(rs.map(K.formatRule).join('\n') || '(none)'); break; }
   case 'feedback': { const r = K.addFeedback({ text: args.join(' ') }); out(`${r.item.id}  related: ${r.item.related.join(', ') || '-'}  repeats: ${r.repeats.join(', ') || '-'}`); break; }
-  case 'learn': { for (const f of K.openFeedback()) out(`${f.id}  ${f.text}`); break; }
+  case 'learn': {
+    const { kindsOf, KIND_LABEL } = await import('../src/check/kinds.js');
+    for (const f of K.openFeedback()) {
+      const ks = kindsOf(f.text), m = ks.filter(k => KIND_LABEL[k].machine);
+      out(`${f.id}  ${f.text}\n    ${m.length ? '機械チェックあり: ' + m.map(k => KIND_LABEL[k].where).join('、') : 'チェック候補（機械では見ていない）: ' + (ks.map(k => KIND_LABEL[k].label).join('・') || '分類なし')}`);
+    }
+    break;
+  }
   case 'where': out(`knowledge: ${K.BASE_DIR}\nyour rules and feedback: ${K.homeDir()}`); break;
   default:
     out(`reel-kobo — 大学メディアの縦型リールを AI と作る道具箱

@@ -64,6 +64,7 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 | `kobo_add_rule` | 承認したルールを登録 |
 | `kobo_close_feedback` | ルールにしない指摘を閉じる |
 | `kobo_share` | 自分で育てたルールを共有用に書き出す |
+| `kobo_precheck` | 見せる前の先回りチェック（声の切れ目・フィラーと言い直し・BGM・効果音・寄り引き・この案件の未解決の指摘）。CLI は `reel-kobo precheck <計画.json>` |
 | `kobo_render` | 計画 JSON を mp4 に書き出す（裏で動く） |
 | `kobo_job` | 書き出しの進み具合と結果 |
 | `kobo_telop_styles` | テロップの形の一覧と用途 |
