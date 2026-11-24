@@ -235,35 +235,72 @@ export async function startMcp() {
   });
 
   // ---------------------------------------------------------------- reference reproduction
+  // 1. kobo_analyze_reference -> 2. (same footage) kobo_reference_map -> 3. kobo_reference_template -> fix the texts ->
+  // 4. kobo_build_plan + kobo_render -> 5. kobo_compare_reference (both read the same way) -> fix -> again
+  const startJob = (prefix, fn, done) => {
+    const id = prefix + (++jobN); const job = { log: [], done: false, report: null, error: null, started: Date.now() };
+    jobs.set(id, job);
+    fn((s) => job.log.push(s)).then(r => { job.report = done(r, job); }).catch(e => { job.error = e.message; }).finally(() => { job.done = true; });
+    return id;
+  };
   server.registerTool('kobo_analyze_reference', {
     title: '参考動画を読み取る',
-    description: '参考のリールを数値にする: カット（フレーム）、テロップ（出る・消えるフレーム、位置、文字の高さ、塗りと縁の色、入り方の動き、出だしの音）、音量と音の立ち上がり。文字は OS の OCR（Windows / macOS）で読む。結果の reference.json・summary.md・telops.png（原寸の切り出し）・shots.png を見て、書体と役割を判断する。裏で動くので kobo_job で確かめる（1 分の動画で 2〜3 分）。',
-    inputSchema: { video: z.string().describe('参考動画のフルパス'), out_dir: z.string().optional(), step: z.number().int().min(1).max(10).optional().describe('OCR をかける間隔（フレーム。既定 4）') }
-  }, async ({ video, out_dir, step }) => {
+    description: '参考のリールを数値にする: カット表（1 コマ単位、カット内のズーム、前のカットと同じ画の寄り引き）、テロップ（出る・消えるフレーム、位置、文字の高さ・幅、塗り（上下のグラデ）、フチか光彩か、箱・帯、影、近い書体、入り方の動き）、カットをまたいで居続けるタイトル・ロゴ、文字の多い画像、効果音（効果音ラボの音と波形で照合: どの音が何秒・どの大きさ）、BGM（bgm に曲の候補を渡すと、どの曲の何秒から・どこで流れ・どの音量か）、色（分位・色かぶり・彩度・周辺減光）、音量。文字は OS の OCR。summary.md・telops.png・shots.png を見て、文字を確かめる。裏で動くので kobo_job で確かめる（1 分の動画で 3〜4 分。効果音の照合が 1 分半）。',
+    inputSchema: {
+      video: z.string().describe('参考動画のフルパス'), out_dir: z.string().optional(),
+      step: z.number().int().min(1).max(10).optional().describe('OCR をかける間隔（フレーム。既定 4）'),
+      bgm: z.array(z.string()).optional().describe('BGM の候補（曲のファイルかフォルダ）'),
+      sfx: z.boolean().optional().describe('効果音の照合（既定 true）'), sfx_dirs: z.array(z.string()).optional().describe('効果音のフォルダ（既定は config.json の sfx_dirs）'),
+      reuse: z.boolean().optional().describe('前回の OCR とコマを使い回す')
+    }
+  }, async ({ video, out_dir, step, bgm, sfx, sfx_dirs, reuse }) => {
     const { analyzeReference } = await import('./reference/analyze.js');
-    const id = 'a' + (++jobN); const job = { log: [], done: false, report: null, error: null, started: Date.now() };
-    jobs.set(id, job);
-    analyzeReference(video, { outDir: out_dir, step, onProgress: (s) => job.log.push(s) })
-      .then(r => { job.report = { out: r.json }; job.log.push('summary: ' + r.out + '/summary.md、テロップの切り出し: ' + r.result.sheets.telops + '、カット: ' + r.result.sheets.shots); })
-      .catch(e => { job.error = e.message; }).finally(() => { job.done = true; });
+    const id = startJob('a', (log) => analyzeReference(video, { outDir: out_dir, step, bgm, sfx, sfxDirs: sfx_dirs, reuse, onProgress: log }),
+      (r, job) => { job.log.push('summary: ' + r.out + '/summary.md、テロップの切り出し: ' + r.result.sheets.telops + '、カット: ' + r.result.sheets.shots); return { out: r.json }; });
     return text(`読み取りを始めました: ${id}。kobo_job で確かめる。`);
+  });
+  server.registerTool('kobo_reference_map', {
+    title: '参考のカットが手元の素材のどこか',
+    description: '参考が手元の素材から作られているとき（同じ撮影の別編集・自分たちの過去の版など）、参考の各カットが素材の何秒か（音の波形で照合）と、どの大きさ・位置で切り取っているか（画で照合: framing の s, cx, cy）を出す。結果は reference.json の横の map.json。kobo_reference_template がそのまま使う。',
+    inputSchema: { reference_json: z.string(), sources: z.record(z.string(), z.string()).describe('{"A": "素材のフルパス", "B": ...}') }
+  }, async ({ reference_json, sources }) => {
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const { mapShots } = await import('./reference/map.js');
+    const ref = JSON.parse(fs.readFileSync(reference_json, 'utf8')); const dir = path.dirname(reference_json);
+    const rawP = path.join(dir, 'work', 'gray_180x320.raw'); const raw = fs.existsSync(rawP) ? fs.readFileSync(rawP) : null; const FS = 180 * 320;
+    const id = startJob('m', (log) => mapShots(ref.source, ref, sources, { onProgress: log, frameOf: raw ? (f) => raw.subarray(f * FS, (f + 1) * FS) : null }),
+      (m) => { const o = path.join(dir, 'map.json'); fs.writeFileSync(o, JSON.stringify({ sources, shots: m }, null, 1)); return { out: o, matched: `${m.filter(x => x.src).length} / ${m.length}` }; });
+    return text(`照合を始めました: ${id}。kobo_job で確かめる。`);
+  });
+  server.registerTool('kobo_reference_template', {
+    title: '参考から構成メモの雛形を作る',
+    description: '読み取った参考（と map.json があれば素材の秒）から、kobo_build_plan に渡す構成メモを作る: カット（長さ・素材の秒・framing・カット内のズーム）、テロップ（参考の見た目から作った形・位置・出る / 消えるフレーム・動き）、居続けるタイトル、文字の多い画像（参考の切り出しを仮に置く）、効果音（確実なものを同じ秒・同じ大きさで）、BGM（曲・入り・音量）、色（素材を参考の色に寄せる curves と周辺減光）。テロップの text は OCR なので、telops.png を見て必ず直してから build する。map が無いとき、カットは長さだけ（素材の秒は自分で決める）。',
+    inputSchema: { reference_json: z.string(), map_json: z.string().optional(), out: z.string().optional() }
+  }, async ({ reference_json, map_json, out }) => {
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const { referenceToStoryboard } = await import('./reference/template.js');
+    const ref = JSON.parse(fs.readFileSync(reference_json, 'utf8')); const dir = path.dirname(reference_json);
+    const mp = map_json || path.join(dir, 'map.json'); const mapJ = fs.existsSync(mp) ? JSON.parse(fs.readFileSync(mp, 'utf8')) : null;
+    const sb = await referenceToStoryboard(ref, { map: mapJ ? mapJ.shots : null, sources: mapJ ? mapJ.sources : {}, refDir: dir });
+    const o = out || path.join(dir, 'storyboard.json'); fs.writeFileSync(o, JSON.stringify(sb, null, 1));
+    return text(`構成メモ: ${o}\nカット ${sb.cuts.length}（素材の秒あり ${sb.cuts.filter(c => c.src).length}）、テロップ ${sb.telops.length}、重ね物 ${sb.overlays.length}、効果音 ${sb.sfx.length}、BGM ${sb.bgm ? 'あり' : 'なし'}、色 ${sb.grade ? 'あり' : 'なし'}\n次に: telops の text（OCR）を telops.png で確かめて直す。out_dir を決めて kobo_build_plan。`);
   });
   server.registerTool('kobo_reference_style', {
     title: '参考のテロップから形を作る',
-    description: '読み取ったテロップ（reference.json の id）の色・縁・大きさから reel-kobo の形を作り、参考の切り出しと並べた確認画像を出す。書体（font）と種類（kind）は telops.png を見て決めて渡す。text には正しい文字（OCR は誤読がある）。save_as を付けると ~/.reel-kobo/styles.json にその名前で保存し、kobo_make_telops で使える。',
+    description: '読み取ったテロップ（reference.json の id。居続けるタイトルは "o0"）の塗り・フチ / 光彩・箱・影・大きさ・近い書体から reel-kobo の形を作り、参考の切り出しと並べた確認画像を出す。書体（font）と種類（kind）を変えるときだけ渡す。text には正しい文字（OCR は誤読がある）。save_as を付けると ~/.reel-kobo/styles.json にその名前で保存し、kobo_make_telops で使える。',
     inputSchema: {
-      reference_json: z.string(), id: z.number().int(),
+      reference_json: z.string(), id: z.union([z.number().int(), z.string()]),
       font: z.string().optional().describe('gothic / serif / round / フォントファイルのパス / フォント名'),
-      kind: z.enum(['plain', 'outline', 'box', 'band']).optional(),
+      kind: z.enum(['plain', 'outline', 'glow', 'box', 'band']).optional(),
       text: z.string().optional(), save_as: z.string().optional(),
       override: z.record(z.string(), z.any()).optional().describe('形の数値を直接直す（例: {"size": 60, "stroke_width": 0.05}）')
     }
   }, async ({ reference_json, id, font, kind, text: tx, save_as, override }) => {
     const fs = await import('node:fs'); const path = await import('node:path');
     const { styleFromTelop, compareStyle, saveStyle } = await import('./reference/match.js');
-    const ref = JSON.parse(fs.readFileSync(reference_json, 'utf8')); const t = ref.telops.find(x => x.id === id);
+    const ref = JSON.parse(fs.readFileSync(reference_json, 'utf8')); const t = [...ref.telops, ...(ref.overlays || [])].find(x => String(x.id) === String(id));
     if (!t) return text('その id のテロップはありません。');
-    const st = { ...styleFromTelop(t, { font: font || 'gothic', kind, text: tx }), ...(override || {}) };
+    const st = { ...styleFromTelop(t, { font, kind, text: tx }), ...(override || {}) };
     const png = path.join(path.dirname(reference_json), `style_t${id}${save_as ? '_' + save_as : ''}.png`);
     await compareStyle(t, st, png, tx);
     const saved = save_as ? saveStyle(save_as, st) : null;
@@ -271,15 +308,19 @@ export async function startMcp() {
   });
   server.registerTool('kobo_compare_reference', {
     title: '参考とどれだけ近いか',
-    description: '作った動画（または読み取り済みの reference.json）と参考を同じ物差しで比べる: カットのテンポ、テロップの数・縦の位置・文字の高さ・表示時間・動きと音の割合、音量、塗りの色。違う項目を直して、書き出し直して、また比べる。',
-    inputSchema: { ours: z.string().describe('作った動画か、その reference.json'), reference: z.string().describe('参考の reference.json（か動画）') }
-  }, async ({ ours, reference }) => {
-    const fs = await import('node:fs');
+    description: '作った動画と参考を同じ物差しで読み、1 つずつ比べる: カットの位置（コマのずれ）、テロップごとの出るコマ・縦横の位置・大きさ・塗りの色の差（ΔE）・フチ / 光彩・箱・動き、居続けるタイトル、効果音（同じ秒に同じ音か・音量の差）、BGM（同じ曲・入り・音量）、色（全体とカットごと）、音量。compare.md と比較画像（同じ秒のコマを左右に、テロップの切り出しを対で）を出す。裏で動くので kobo_job で確かめる。',
+    inputSchema: { ours: z.string().describe('作った動画か、その reference.json'), reference: z.string().describe('参考の reference.json（か動画）'), out_dir: z.string().optional() }
+  }, async ({ ours, reference, out_dir }) => {
+    const fs = await import('node:fs'); const path = await import('node:path');
     const { analyzeReference } = await import('./reference/analyze.js');
-    const { compareToReference } = await import('./reference/match.js');
-    const read = async (p) => p.endsWith('.json') ? JSON.parse(fs.readFileSync(p, 'utf8')) : (await analyzeReference(p, { reuse: true })).result;
-    const r = compareToReference(await read(ours), await read(reference));
-    return text(`参考との一致: ${r.pass} / ${r.total}\n\n${r.markdown}`);
+    const { compareDetailed } = await import('./reference/compare.js');
+    const id = startJob('c', async (log) => {
+      const refR = reference.endsWith('.json') ? JSON.parse(fs.readFileSync(reference, 'utf8')) : (await analyzeReference(reference, { reuse: true, onProgress: log })).result;
+      const oursR = ours.endsWith('.json') ? JSON.parse(fs.readFileSync(ours, 'utf8')) : (await analyzeReference(ours, { reuse: true, bgm: refR.bgm && refR.bgm.file ? [refR.bgm.file] : undefined, onProgress: log })).result;
+      const dir = out_dir || path.join(path.dirname(oursR.source), '_kobo_compare', path.basename(oursR.source).replace(/\.\w+$/, ''));
+      const d = await compareDetailed(oursR, refR, { outDir: dir }); return { dir, d };
+    }, ({ dir, d }) => ({ pass: `${d.pass} / ${d.total}`, report: path.join(dir, 'compare.md'), sheets: d.sheets }));
+    return text(`比較を始めました: ${id}。kobo_job で確かめる（作った動画の読み取りに 3〜4 分）。`);
   });
 
   server.registerTool('kobo_fonts', {

@@ -10,6 +10,20 @@ import path from 'node:path';
 import { runFF, mediaInfo } from '../ffmpeg.js';
 import { envelope, voiceThreshold, transcribe, config } from './voice.js';
 import { makeTelop, lintTelop } from '../telop/index.js';
+import { useFont, setFont } from '../telop/fonts.js';
+import { createCanvas } from '@napi-rs/canvas';
+
+// a style with fit_width (1080-wide px: the width of the reference's letters) gets the letter size that makes this text that
+// wide (the size measured from the OCR text was off when OCR read 〇〇〇 as 000)
+function fitStyle(styles, key, text) {
+  const st = styles && styles[key];
+  if (!st || !st.fit_width) return { key, styles };
+  const f = useFont(st.font || 'gothic'); const g = createCanvas(8, 8).getContext('2d'); setFont(g, f, 100);
+  const widest = Math.max(...String(text).split(/\n/).map(l => g.measureText(l).width / 100 + Math.max(0, [...l].length - 1) * (st.tracking || 0)));
+  if (!(widest > 0)) return { key, styles };
+  const size = Math.round(st.fit_width / widest); const k2 = key + '_' + size;
+  return { key: k2, styles: { ...styles, [k2]: { ...st, size } } };
+}
 
 const r3 = (x) => Math.round(x * 1000) / 1000;
 // old / new forms of kanji (whisper writes the new ones: 應 -> 応)
@@ -171,6 +185,8 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   // ---------------------------------------------------------------- telops (captions): word head -> frame
   const subs = []; const usedTok = {};
   for (const [ti, t] of (sb.telops || []).entries()) {
+    // frame / frame_end: timeline frames given as they are (reproducing a reference frame by frame)
+    if (t.frame != null) { subs.push({ ti, t, ci: t.cut ?? null, f0: t.frame | 0, voiceFrame: null, how: 'frame', fixedEnd: t.frame_end }); continue; }
     let ci = t.cut; const near = t.onset ?? t.at;
     if (ci == null && near != null) ci = sb.cuts.findIndex(c => +near >= +c.in && +near < +c.out);
     if (ci == null || ci < 0) { warn.push(`telop ${ti}「${t.text}」: cut か at / onset が要る`); continue; }
@@ -229,7 +245,7 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   for (let i = 0; i < subs.length; i++) {
     const nx = subs.slice(i + 1).find(o => (o.t.layer || 'sub') === (subs[i].t.layer || 'sub'));
     const u = subs[i].t.until;
-    subs[i].f1 = u != null ? (cutEnd(u) ?? total) : nx ? nx.f0 : total;
+    subs[i].f1 = subs[i].fixedEnd != null ? Math.min(total, subs[i].fixedEnd | 0) : u != null ? (cutEnd(u) ?? total) : nx ? nx.f0 : total;
     if (subs[i].f1 <= subs[i].f0) { subs[i].f1 = subs[i].f0 + 1; warn.push(`telop「${subs[i].t.text}」: 次のテロップと同じフレームに出る`); }
   }
 
@@ -237,7 +253,8 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   const images = []; const telopReport = []; const insertSfx = [];
   const telDir = path.join(outDir, 'telop');
   for (const o of subs) {
-    const r = await makeTelop({ text: o.t.text, style: o.t.style, outDir: telDir, f0: o.f0, f1: o.f1, x: o.t.x ?? 0.5, y: o.t.y ?? sb.caption_y ?? 0.55, anim: o.t.anim, layer: o.t.layer || 'sub', styles: sb.styles });
+    const fitted = fitStyle(sb.styles, o.t.style, o.t.text);
+    const r = await makeTelop({ text: o.t.text, style: fitted.key, outDir: telDir, f0: o.f0, f1: o.f1, x: o.t.x ?? 0.5, y: o.t.y ?? sb.caption_y ?? 0.55, anim: o.t.anim, layer: o.t.layer || 'sub', styles: fitted.styles });
     images.push(...r.images);
     for (const w of lintTelop(o.t.text, { f0: o.f0, f1: o.f1, fps })) warn.push(`「${o.t.text.replace(/\n/g, ' ')}」: ${w}`);
     if (r.wide) warn.push(`「${o.t.text.replace(/\n/g, ' ')}」: 画面幅の 96% を超える`);
@@ -249,7 +266,7 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
       if (!ins.png || !fs.existsSync(ins.png)) { warn.push(`「${o.t.text.replace(/\n/g, ' ')}」: 挿絵が見つからない: ${ins.png}`); continue; }
       const { createCanvas, loadImage } = await import('@napi-rs/canvas');
       const im = await loadImage(fs.readFileSync(ins.png)); const wf = ins.width ?? 0.5;
-      const W = Math.round(2160 * wf), bd = Math.max(6, Math.round(W * (ins.border ?? 0.012))), iw = W - 2 * bd, ih = Math.round(iw * im.height / im.width);
+      const W = Math.round(2160 * wf), bd = ins.border === 0 ? 0 : Math.max(6, Math.round(W * (ins.border ?? 0.012))), iw = W - 2 * bd, ih = Math.round(iw * im.height / im.width);
       const cv = createCanvas(W, ih + 2 * bd), g = cv.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, ih + 2 * bd); g.drawImage(im, bd, bd, iw, ih);
       const insDir = path.join(outDir, 'inserts'); fs.mkdirSync(insDir, { recursive: true });
       const op = path.join(insDir, path.basename(ins.png).replace(/\.\w+$/, '') + '_framed.png'); fs.writeFileSync(op, await cv.encode('png'));
@@ -259,9 +276,9 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
     }
   }
   for (const ov of sb.overlays || []) {
-    const f0 = ov.from != null ? cutHead(ov.from) : 0, f1 = ov.to != null ? (cutHead(ov.to) ?? total) : total;
+    const f0 = ov.frame != null ? ov.frame | 0 : ov.from != null ? cutHead(ov.from) : 0, f1 = ov.frame_end != null ? Math.min(total, ov.frame_end | 0) : ov.to != null ? (cutHead(ov.to) ?? total) : total;
     if (ov.png) { const { loadImage } = await import('@napi-rs/canvas'); const im = await loadImage(fs.readFileSync(ov.png)); images.push({ path: ov.png.replace(/\\/g, '/'), w: im.width, h: im.height, f0, f1, x: ov.x ?? 0.5, y: ov.y ?? 0.1, width_frac: ov.width_frac ?? +(im.width / 2160).toFixed(6), layer: ov.layer || 'title' }); }
-    else { const r = await makeTelop({ text: ov.text, style: ov.style, outDir: telDir, f0, f1, x: ov.x ?? 0.5, y: ov.y ?? 0.1, anim: ov.anim, layer: ov.layer || 'title', styles: sb.styles }); images.push(...r.images); }
+    else { const fitted = fitStyle(sb.styles, ov.style, ov.text); const r = await makeTelop({ text: ov.text, style: fitted.key, outDir: telDir, f0, f1, x: ov.x ?? 0.5, y: ov.y ?? 0.1, anim: ov.anim, layer: ov.layer || 'title', styles: fitted.styles }); images.push(...r.images); }
   }
 
   // ---------------------------------------------------------------- sound effects
@@ -275,6 +292,8 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   if (sb.open_sfx) addSfx(sb.open_sfx, 0, 'open');
   for (const o of subs) if (o.t.sfx) addSfx(o.t.sfx, o.f0, o.t.text);
   for (const x of insertSfx) if (!subs.some(o => o.t.sfx && o.f0 === x.f0)) addSfx(x.spec, x.f0, x.why);   // one sound per moment: the telop's own wins
+  // sounds at given timeline times (reproducing a reference: where its sounds were found)
+  for (const x of sb.sfx || []) { const f0 = x.frame != null ? x.frame | 0 : Math.round(+x.at * fps); if (f0 >= 0 && f0 < total) addSfx([x.name, x.volume ?? 0.5], f0, x.why || 'timeline'); }
   sfx.sort((x, y) => x.f0 - y.f0);
   for (let i = 1; i < sfx.length; i++) if (sfx[i].f0 - sfx[i - 1].f0 < 0.6 * fps) warn.push(`効果音が 0.6 秒より近い: ${(sfx[i].f0 / fps).toFixed(2)} s（${sfx[i].why}）`);
 
@@ -294,13 +313,20 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   // ---------------------------------------------------------------- plan
   const videos = {};
   for (const s of Object.values(S)) videos[s.video.replace(/\\/g, '/')] = { w: s.vi.w, h: s.vi.h, duration: r3(s.vi.dur) };
-  const shots = pieces.map(p => ({ src_in: r3(p.a + S[p.src].lag), frames: p.n, framing: p.framing, video: S[p.src].video.replace(/\\/g, '/'), voice: p.mute ? '' : (voiceOf[p.src] || ''), note: `${p.cut}: ${(p.a + S[p.src].lag).toFixed(2)}-${(p.b + S[p.src].lag).toFixed(2)} ${p.note}`.trim() }));
+  const shots = pieces.map(p => ({ src_in: r3(p.a + S[p.src].lag), frames: p.n, framing: p.framing, ...(sb.cuts[p.cut].zoom ? { zoom: sb.cuts[p.cut].zoom } : {}), ...(sb.cuts[p.cut].grade ? { grade: sb.cuts[p.cut].grade } : {}), video: S[p.src].video.replace(/\\/g, '/'), voice: p.mute ? '' : (voiceOf[p.src] || ''), note: `${p.cut}: ${(p.a + S[p.src].lag).toFixed(2)}-${(p.b + S[p.src].lag).toFixed(2)} ${p.note}`.trim() }));
   const plan = { fps, comment: `Built by reel-kobo from a storyboard (${new Date().toISOString().slice(0, 16)})`, framings: sb.framings, videos, voices, shots, styles: {}, texts: [], images, sfx };
+  if (sb.grade) plan.grade = { filter: sb.grade };
   if (sb.bgm) {
     const bp = path.resolve(sb.bgm.path); const st = +(sb.bgm.start || 0);
     const I = await lufsOfRanges(bp, [[st, st + total / fps]]);
     // fade_out: rule sound-031 (fade over the last 1.5 s). 0 when the file already fades
     plan.bgm = { path: bp.replace(/\\/g, '/'), src_start: st, volume: r3(Math.pow(10, ((sb.bgm.lufs ?? -30) - I) / 20)), mute: sb.bgm.mute || [], fade_out: sb.bgm.fade_out ?? 1.5 };
+    // segments (timeline seconds from / to, and the song second at from): the song comes in late, pauses, goes on
+    if (Array.isArray(sb.bgm.segments) && sb.bgm.segments.length) {
+      const g = sb.bgm.segments; const I2 = await lufsOfRanges(bp, g.map(x => [+x.song_at, +x.song_at + (+x.to - +x.from)]));
+      plan.bgm.volume = r3(Math.pow(10, ((sb.bgm.lufs ?? -30) - I2) / 20));
+      plan.bgm.segments = g.map(x => ({ f0: Math.round(+x.from * fps), f1: Math.min(total, Math.round(+x.to * fps)), ss: +x.song_at }));
+    }
     notes.push(`BGM: ${I.toFixed(1)} LUFS -> ${sb.bgm.lufs ?? -30} (x${plan.bgm.volume})`);
   }
   const report = { frames: total, seconds: r3(total / fps), pieces: pieces.length, cuts: notes, telops: telopReport, sfx: sfx.map(x => `${(x.f0 / fps).toFixed(2)} s ${path.basename(x.path)} x${x.volume}`), warnings: warn };

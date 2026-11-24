@@ -26,7 +26,7 @@ export function shotsOf(plan) {
   let f = 0;
   return plan.shots.map((sh) => {
     const fr = plan.framings[sh.framing] || { s: 1, cx: 0.5, cy: 0.5 };
-    const s = { f0: f, n: sh.frames | 0, video: sh.video ?? plan.video, voice: ('voice' in sh) ? sh.voice : plan.voice, src: +sh.src_in, s: +fr.s, cx: +fr.cx, cy: +fr.cy, note: sh.note || '' };
+    const s = { f0: f, n: sh.frames | 0, video: sh.video ?? plan.video, voice: ('voice' in sh) ? sh.voice : plan.voice, src: +sh.src_in, s: +fr.s, cx: +fr.cx, cy: +fr.cy, note: sh.note || '', zoom: sh.zoom || null, grade: sh.grade ?? (plan.grade ? plan.grade.filter : '') };
     f += s.n; return s;
   });
 }
@@ -123,6 +123,9 @@ export async function renderPlan(planPath, opt = {}) {
     if (n0 / sfps + sg.n / fps > mi.dur + 0.02) warn.push(`${(sg.f0 / fps).toFixed(2)}s のカットが素材の終わりを越える（最後のコマを伸ばす）: ${path.basename(vp)}`);
     const geo = shotFilter(sg, sw, sh, CW, CH);
     let vf = geo === null ? `scale=${CW}:${CH},drawbox=c=black:t=fill,` : geo === '' ? '' : geo + ',';
+    // a zoom inside the shot (z from / to >= 1, around cx, cy of the framed picture), then the colour grade
+    if (sg.zoom && geo !== null) { const z0 = Math.max(1, +sg.zoom.from || 1), z1 = Math.max(1, +sg.zoom.to || 1), zc = sg.zoom.cx ?? 0.5, zy = sg.zoom.cy ?? 0.5; if (Math.abs(z1 - z0) > 1e-4 || z0 > 1) vf += `zoompan=z='${N(z0)}+(${N(z1 - z0)})*on/${Math.max(1, sg.n - 1)}':x='(iw-iw/zoom)*${N(zc)}':y='(ih-ih/zoom)*${N(zy)}':d=1:s=${CW}x${CH}:fps=${fps},`; }
+    if (sg.grade && geo !== null) vf += sg.grade.replace(/,$/, '') + ',';
     vf += `fps=${fps},setsar=1,format=yuv420p,tpad=stop=-1:stop_mode=clone`;
     const k = hash(`v2|${fileSig(vp)}|${n0}|${sg.n}|${vf}`);
     sg.file = path.join(shotDir, k + '.avi');
@@ -205,11 +208,15 @@ export async function renderPlan(planPath, opt = {}) {
   }
   if (plan.bgm) {
     const b = plan.bgm; let cur = 0; const spans = [];
+    // segments: [{ f0, f1, ss }] = where the song is heard and from what second of the song (enters late, pauses, goes on)
+    if (Array.isArray(b.segments) && b.segments.length) { const fo = Math.max(0, +(b.fade_out || 0)); for (const sgm of b.segments) { const a0 = Math.max(0, sgm.f0 | 0), a1 = Math.min(total, sgm.f1 | 0); if (a1 > a0) aud.push({ path: b.path, ss: +sgm.ss, len: (a1 - a0) / fps, at: a0 / fps, vol: +(sgm.volume ?? b.volume), fade: false, fadeOut: a1 === total && fo > 0 ? Math.min(fo, (a1 - a0) / fps) : 0 }); } }
+    else {
     for (const m of (b.mute || []).filter(Boolean)) { spans.push([cur, m[0] | 0]); cur = m[1] | 0; }
     spans.push([cur, total]);
     // fade_out (s): the BGM fades over the last seconds of the video (rule: about 1.5 s); 0 / missing = cut at the end
     const fo = Math.max(0, +(b.fade_out || 0));
     for (const [a0, a1] of spans) if (a1 > a0) aud.push({ path: b.path, ss: +b.src_start + a0 / fps, len: (a1 - a0) / fps, at: a0 / fps, vol: +b.volume, fade: false, fadeOut: a1 === total && fo > 0 ? Math.min(fo, (a1 - a0) / fps) : 0 });
+    }
   }
   for (const fx of (plan.sfx || []).filter(Boolean)) {
     let len = +(fx.length ?? fx.duration); const at = (fx.f0 | 0) / fps;

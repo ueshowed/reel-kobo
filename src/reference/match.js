@@ -25,8 +25,12 @@ function sizeFromWidth(t, text, font) {
   lines.forEach((ln, i) => { const b = boxes[i]; if (!b || !ln) return; const per = c.measureText(ln).width / 100; const s = (b.w * 1080) / per; if (!best || b.w > best.w) best = { w: b.w, s }; });
   return best ? Math.round(best.s) : null;
 }
-export function styleFromTelop(t, { font = 'gothic', kind, text } = {}) {
-  const c = t.colors || {}; const lineH = t.px1080 ? t.px1080.line_h : 60;
+export function styleFromTelop(t, { font, kind, text } = {}) {
+  const c = t.colors || {};
+  // the reading of 2026-11-23 (look.js) knows boxes, glow / outline and the typeface; older readings go the old way
+  if (c.edge_kind !== undefined) return styleFromLook(t, { font, kind, text });
+  font = font || 'gothic';
+  const lineH = t.px1080 ? t.px1080.line_h : 60;
   const size = sizeFromWidth(t, text, font) || Math.round(lineH / 0.92);
   // a real edge is near black, near white or a clearly different colour; mid tones next to the letters are the
   // anti-aliased rim of a soft shadow
@@ -40,6 +44,34 @@ export function styleFromTelop(t, { font = 'gothic', kind, text } = {}) {
   }
   if (k === 'outline') return { kind: 'outline', font, size, tracking: 0, max_width: 0.94, line_gap: 0.24, stroke: c.edge, stroke_width: Math.min(0.12, Math.max(0.02, c.edge_em)), outer: c.edge, outer_width: 0, split: 0.5, stops: [[0, c.fill_top || c.fill], [1, c.fill_bottom || c.fill]], shadows: [{ color: '#000000', alpha: 0.65, blur: 0.025, dx: 0, dy: 0.05 }], shadow_alpha: 0, close_holes: 0.03, note: `参考 #${t.id} から` };
   return { kind: 'plain', font, size, fill: c.fill || '#FFFFFF', line_gap: 0.22, shadows, note: `参考 #${t.id} から` };
+}
+
+function styleFromLook(t, { font, kind, text } = {}) {
+  const c = t.colors || {};
+  const f = font || (c.font && ['gothic', 'serif', 'round'].includes(c.font.guess) ? c.font.guess : 'gothic');
+  const lineH = t.px1080 ? t.px1080.line_h : 60;
+  const size = sizeFromWidth(t, text, f) || Math.round(lineH / 0.92);
+  const note = `参考 #${t.id} から`;
+  const fillTop = c.fill_top || c.fill || '#FFFFFF', fillBot = c.fill_bottom || c.fill || '#FFFFFF';
+  const box = c.boxes && c.boxes[0];
+  const sh = c.shadow && c.shadow.bands && c.shadow.bands[1] && c.shadow.bands[1].darker > 15 ? c.shadow : null;
+  const dark = sh ? [{ color: '#000000', alpha: +Math.min(0.9, sh.bands[1].darker / 110).toFixed(2), blur: 0.06, dx: +Math.max(-0.15, Math.min(0.15, sh.dx_em || 0)).toFixed(3), dy: +Math.max(-0.15, Math.min(0.15, sh.dy_em || 0)).toFixed(3) }] : [];
+  const k = kind || (box ? 'box' : c.edge && c.edge_kind === 'outline' ? 'outline' : c.edge && c.edge_kind === 'glow' ? 'glow' : 'plain');
+  if (k === 'box') {
+    const B = box || { w: (t.ink || t.box).w * 1.2, h: (t.ink || t.box).h * 1.5 }; const I = t.ink || t.box;
+    return { kind: 'box', font: f, size, fill: fillTop, box_color: box ? box.color : (c.edge || '#000000'), pad_x: +Math.max(0.05, ((B.w - I.w) / 2 * 1080) / size).toFixed(3), pad_y: +Math.max(0.03, ((B.h - I.h) / 2 * 1920) / size).toFixed(3), radius: 0.02, note };
+  }
+  if (k === 'outline') {
+    const w = Math.min(0.2, Math.max(0.02, c.edge_detail && c.edge_detail.width_em ? c.edge_detail.width_em : c.edge_em));
+    return { kind: 'outline', font: f, size, tracking: 0, max_width: 0.96, line_gap: 0.24, stroke: c.edge, stroke_width: +w.toFixed(3), outer: c.edge2 || c.edge, outer_width: c.edge2 ? +(w * 0.8).toFixed(3) : 0, split: 0.5, stops: [[0, fillTop], [1, fillBot]], shadows: dark, shadow_alpha: 0, close_holes: 0.03, note };
+  }
+  if (k === 'glow') {
+    const reach = Math.min(0.6, Math.max(0.05, (c.edge_detail && c.edge_detail.reach_em) || 0.15));
+    return { kind: 'outline', font: f, size, tracking: 0, max_width: 0.96, line_gap: 0.24, stroke: fillTop, stroke_width: 0, outer: fillTop, outer_width: 0, split: 0.5, stops: [[0, fillTop], [1, fillBot]], shadows: [{ color: c.edge, alpha: 0.95, blur: +(reach * 0.35).toFixed(3), dx: 0, dy: 0, spread: 0.03 }, { color: c.edge, alpha: 0.7, blur: +(reach * 0.8).toFixed(3), dx: 0, dy: 0 }, ...dark], shadow_alpha: 0, close_holes: 0.03, note };
+  }
+  // a hard drop shadow (one side), else the measured soft darkening, else the usual soft shadow
+  const hard = c.edge && c.edge_kind === 'shadow' ? [{ color: '#000000', alpha: 0.4, blur: 0.15, dx: 0, dy: 0 }, { color: c.edge, alpha: 0.8, blur: 0.03, dx: +Math.max(-0.12, Math.min(0.12, c.edge_detail.dx_em)).toFixed(3), dy: +Math.max(-0.12, Math.min(0.12, c.edge_detail.dy_em)).toFixed(3) }] : null;
+  return { kind: 'plain', font: f, size, fill: fillTop, line_gap: 0.22, shadows: hard || (dark.length ? dark : [{ color: '#000000', alpha: 0.38, blur: 0.15, dx: 0, dy: 0 }]), note };
 }
 
 // reference crop (left) and our telop with the given style (right), same height of the letters

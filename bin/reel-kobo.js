@@ -16,9 +16,9 @@ function flags(a) {
 switch (cmd) {
   case 'render': {
     const f = flags(args);
-    if (!f._[0]) { out('使い方: reel-kobo render <計画.json> [--out 出力.mp4] [--from 0 --to 90] [--proxy] [--encoder x264|qsv|videotoolbox] [--preset medium] [--crf 14]'); break; }
+    if (!f._[0]) { out('使い方: reel-kobo render <計画.json> [--out 出力.mp4] [--from 0 --to 90] [--proxy] [--width 1080 --height 1920] [--encoder x264|qsv|videotoolbox] [--preset medium] [--crf 14]'); break; }
     const { renderPlan } = await import('../src/render.js');
-    const r = await renderPlan(f._[0], { out: f.out, from: f.from, to: f.to, proxy: !!f.proxy, encoder: f.encoder, preset: f.preset, crf: f.crf, mbps: f.mbps, root: f.root, onProgress: out });
+    const r = await renderPlan(f._[0], { out: f.out, from: f.from, to: f.to, proxy: !!f.proxy, encoder: f.encoder, preset: f.preset, crf: f.crf, mbps: f.mbps, root: f.root, width: f.width, height: f.height, onProgress: out });
     out('OUT ' + r.out); process.exitCode = r.warnings.some(w => w.startsWith('フレーム数')) ? 1 : 0;
     break;
   }
@@ -43,20 +43,54 @@ switch (cmd) {
   }
   case 'reference': {
     const f = flags(args);
-    if (!f._[0]) { out('使い方: reel-kobo reference <参考動画> [--out フォルダ] [--step 4]'); break; }
+    if (!f._[0]) { out('使い方: reel-kobo reference <参考動画> [--out フォルダ] [--step 4] [--bgm 曲のファイルかフォルダ] [--no-sfx] [--sfx-dir 効果音のフォルダ] [--reuse]'); break; }
     const { analyzeReference } = await import('../src/reference/analyze.js');
-    const r = await analyzeReference(f._[0], { outDir: f.out, step: f.step, reuse: !!f.reuse, onProgress: out });
+    const r = await analyzeReference(f._[0], { outDir: f.out, step: f.step, reuse: !!f.reuse, sfx: !f['no-sfx'], sfxDirs: f['sfx-dir'] ? [String(f['sfx-dir'])] : undefined, bgm: f.bgm ? String(f.bgm).split(';') : undefined, onProgress: out });
     out('OUT ' + r.json);
     break;
   }
+  case 'map': {
+    // reel-kobo map <reference.json> --source A=素材.mov [--source B=...]  -> map.json next to reference.json
+    const f = flags(args); const fs = await import('node:fs'); const path = await import('node:path');
+    const srcs = [].concat(args.flatMap((a, i) => a === '--source' ? [args[i + 1]] : [])).filter(Boolean);
+    if (!f._[0] || !srcs.length) { out('使い方: reel-kobo map <reference.json> --source A=素材のパス [--source B=...]（参考が手元の素材から作られたとき、各カットが素材の何秒・どの大きさか）'); break; }
+    const ref = JSON.parse(fs.readFileSync(f._[0], 'utf8')); const dir = path.dirname(f._[0]);
+    const rawP = path.join(dir, 'work', 'gray_180x320.raw'); const raw = fs.existsSync(rawP) ? fs.readFileSync(rawP) : null; const FS = 180 * 320;
+    const sources = Object.fromEntries(srcs.map(s => { const k = s.indexOf('='); return [s.slice(0, k), path.resolve(s.slice(k + 1))]; }));
+    const { mapShots } = await import('../src/reference/map.js');
+    const m = await mapShots(ref.source, ref, sources, { onProgress: out, frameOf: raw ? (fr) => raw.subarray(fr * FS, (fr + 1) * FS) : null });
+    const o = path.join(dir, 'map.json'); fs.writeFileSync(o, JSON.stringify({ sources, shots: m }, null, 1));
+    out(`OUT ${o}  ${m.filter(x => x.src).length} / ${m.length} カットが素材と一致`);
+    break;
+  }
+  case 'template': {
+    // reel-kobo template <reference.json> [--map map.json] [--out 構成.json]
+    const f = flags(args); const fs = await import('node:fs'); const path = await import('node:path');
+    if (!f._[0]) { out('使い方: reel-kobo template <reference.json> [--map map.json] [--out 構成.json]'); break; }
+    const ref = JSON.parse(fs.readFileSync(f._[0], 'utf8')); const dir = path.dirname(f._[0]);
+    const mp = f.map ? String(f.map) : path.join(dir, 'map.json'); const mapJ = fs.existsSync(mp) ? JSON.parse(fs.readFileSync(mp, 'utf8')) : null;
+    const { referenceToStoryboard } = await import('../src/reference/template.js');
+    const sb = await referenceToStoryboard(ref, { map: mapJ ? mapJ.shots : null, sources: mapJ ? mapJ.sources : {}, refDir: dir, onProgress: out });
+    const o = f.out ? String(f.out) : path.join(dir, 'storyboard.json'); fs.writeFileSync(o, JSON.stringify(sb, null, 1));
+    out(`OUT ${o}  カット ${sb.cuts.length}（素材の秒あり ${sb.cuts.filter(c => c.src).length}）、テロップ ${sb.telops.length}、重ね物 ${sb.overlays.length}、効果音 ${sb.sfx.length}、BGM ${sb.bgm ? 'あり' : 'なし'}、色 ${sb.grade ? 'あり' : 'なし'}`);
+    break;
+  }
   case 'compare': {
-    // reel-kobo compare <ours: video or reference.json> <reference: video or reference.json>
-    const fs = await import('node:fs');
+    // reel-kobo compare <ours: video or reference.json> <reference: video or reference.json> [--out folder]
+    const f = flags(args); const fs = await import('node:fs'); const path = await import('node:path');
+    if (f._.length < 2) { out('使い方: reel-kobo compare <作った動画か reference.json> <参考の動画か reference.json> [--out 比較のフォルダ]'); break; }
     const { analyzeReference } = await import('../src/reference/analyze.js');
     const { compareToReference } = await import('../src/reference/match.js');
-    const read = async (p) => p.endsWith('.json') ? JSON.parse(fs.readFileSync(p, 'utf8')) : (await analyzeReference(p, { reuse: true, onProgress: () => { } })).result;
-    const r = compareToReference(await read(args[0]), await read(args[1]));
-    out(`参考との一致: ${r.pass} / ${r.total}\n\n${r.markdown}`);
+    const { compareDetailed } = await import('../src/reference/compare.js');
+    const refR = f._[1].endsWith('.json') ? JSON.parse(fs.readFileSync(f._[1], 'utf8')) : (await analyzeReference(f._[1], { reuse: true, onProgress: out })).result;
+    // ours is read the same way, with the reference's song as the BGM candidate
+    const oursR = f._[0].endsWith('.json') ? JSON.parse(fs.readFileSync(f._[0], 'utf8')) : (await analyzeReference(f._[0], { reuse: true, bgm: refR.bgm && refR.bgm.file ? [refR.bgm.file] : undefined, onProgress: out })).result;
+    const r = compareToReference(oursR, refR);
+    out(`全体の傾向: ${r.pass} / ${r.total}\n\n${r.markdown}\n`);
+    const dir = f.out ? String(f.out) : path.join(path.dirname(oursR.source), '_kobo_compare', path.basename(oursR.source).replace(/\.\w+$/, ''));
+    const d = await compareDetailed(oursR, refR, { outDir: dir });
+    out(fs.readFileSync(path.join(dir, 'compare.md'), 'utf8'));
+    out(`\nOUT ${path.join(dir, 'compare.md')}  比較画像: ${d.sheets.frames}  ${d.sheets.telops}`);
     break;
   }
   case 'refstyle': {
