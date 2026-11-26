@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runFF } from '../src/ffmpeg.js';
-import { precheck, fillerAt } from '../src/check/precheck.js';
+import { precheck, fillerAt, levelMatch } from '../src/check/precheck.js';
 import { parseWhisper } from '../src/build/voice.js';
 import { kindsOf } from '../src/check/kinds.js';
 
@@ -120,6 +120,39 @@ test('precheck: a line whisper wrote twice is not "voice with no words", もら�
     assert.equal(fillers.length, 1, r.text);
     assert.ok(fillers[0].sec >= 1.5 && fillers[0].sec < 1.75, 'the real え at the head of the answer (shot 2 starts at 1.5 s)\n' + r.text);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('precheck: a voice track with no transcript borrows the one of its source (moved by the measured offset)', { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-pre3-'));
+  try {
+    const src = path.join(dir, '素材', 'src.wav'); fs.mkdirSync(path.dirname(src));
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i',
+      "aevalsrc=0.3*sin(2*PI*440*t)*(between(t\\,0.3\\,0.9)+between(t\\,1.4\\,1.6)+between(t\\,2.2\\,3.0)+between(t\\,3.5\\,3.7)+between(t\\,4.4\\,5.2))+0.002*sin(2*PI*1500*t):s=48000:d=6", src]);
+    const an = path.join(path.dirname(src), '_analysis', 'src'); fs.mkdirSync(an, { recursive: true });
+    fs.writeFileSync(path.join(an, 'whisper.json'), JSON.stringify({ transcription: [
+      seg(2.1, 2.45, 'え', [['え', 2.35]]), seg(2.45, 3.1, 'そうですね', [['そう', 2.6], ['です', 2.8], ['ね', 2.95]]),
+    ] }));
+    // the voice track the build makes: -6 dB, 0.5 s later (a lag), no transcript of its own
+    const voice = path.join(dir, '_work', 'voice_A.wav'); fs.mkdirSync(path.dirname(voice));
+    await runFF(['-loglevel', 'error', '-y', '-i', src, '-af', 'adelay=500:all=1,volume=-6dB', voice]);
+    const plan = { fps: 30, comment: 'test', shots: [{ src_in: 2.6, frames: 30, video: voice, voice }] };
+    const pp = path.join(dir, 'edit_plans', 'p.json'); fs.mkdirSync(path.dirname(pp)); fs.writeFileSync(pp, JSON.stringify(plan));
+    const r = await precheck(pp, { project: dir });
+    assert.match(r.text, /voice_A\.wav ← src\.wav（ずれ \+0\.50 秒/, r.text);
+    const fl = r.items.filter(x => /フィラー「え」/.test(x.msg));
+    assert.equal(fl.length, 1, r.text);
+    assert.ok(Math.abs(fl[0].sec - 0.1) < 0.05, 'え at src 2.20 s = voice 2.70 s = 0.10 s into the shot\n' + r.text);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('levelMatch: finds the offset of a copy, not a different recording', () => {
+  const n = 3000, a = new Float32Array(n), other = new Float32Array(n);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) { a[i] = -70 + (Math.sin(i / 37) + Math.sin(i / 11) > 0.6 ? 40 + 10 * rnd() : 2 * rnd()); other[i] = -70 + (rnd() > 0.6 ? 40 : 0); }
+  const copy = new Float32Array(n + 120).fill(-90); for (let i = 0; i < n; i++) copy[i + 120] = a[i] - 6;
+  const m = levelMatch(copy, a);
+  assert.equal(m.d, 120); assert.ok(m.r > 0.95);
+  assert.ok(levelMatch(other, a).r < 0.5);
 });
 
 test('kinds: feedback text -> check kinds', () => {

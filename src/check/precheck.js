@@ -69,6 +69,63 @@ function whisperWords(file) {
   if (!fs.existsSync(j)) return null;
   try { return parseWhisper(JSON.parse(fs.readFileSync(j, 'utf8'))).tokens.map(k => ({ t: k.t - LATE, text: k.text, seg: k.seg, from: 'whisper' })); } catch { return null; }
 }
+const ownWords = (project, file) => captionsWords(project, path.basename(file, path.extname(file))) || whisperWords(file);
+
+// ---- an edit copy has no transcript of its own (a 30p / upright copy of the video, a -16 LUFS voice track made by the
+// build): it borrows the transcript of the source whose sound it is. The voice-band level curves (10 ms) are compared;
+// the source that matches (r >= 0.8) gives its words, moved by the measured offset.
+const MEDIA = /\.(mov|mp4|m4v|mkv|avi|mts|wav|m4a|mp3|aac|flac)$/i;
+function transcribedSources(project) {
+  const out = [];
+  const walk = (d, depth) => {
+    let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (!e.isDirectory() || /^(node_modules|\.git|_render|_check|_backup|出力)$/.test(e.name)) continue;
+      const p = path.join(d, e.name);
+      if (e.name !== '_analysis') { if (depth < 4) walk(p, depth + 1); continue; }
+      let names; try { names = fs.readdirSync(d); } catch { continue; }
+      for (const a of fs.readdirSync(p)) {
+        if (!fs.existsSync(path.join(p, a, 'whisper.json'))) continue;
+        const media = names.find(f => MEDIA.test(f) && path.parse(f).name === a);
+        if (media) out.push(path.join(d, media));
+      }
+    }
+  };
+  walk(project, 0);
+  return out;
+}
+// the shift d (in 10 ms steps) with a[i] ~ b[i - d] and its correlation; levels are clipped at each one's quiet floor
+// (the noise and the gain of a copy differ, the speech curve does not)
+export function levelMatch(a, b, maxShift = 3000) {
+  const clip = (x) => { const s = Array.from(x).sort((p, q) => p - q), fl = s[Math.floor(s.length * 0.15)] ?? 0; return Float32Array.from(x, v => Math.max(v, fl)); };
+  const A = clip(a), B = clip(b);
+  const minOver = Math.max(300, 0.5 * Math.min(A.length, B.length));
+  const corr = (X, Y, d, unit) => {   // unit: 10 ms samples per element
+    let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+    for (let i = Math.max(0, d); i < Math.min(X.length, Y.length + d); i++) { const x = X[i], y = Y[i - d]; n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; }
+    if (n * unit < minOver) return -1;
+    const v = (sxx - sx * sx / n) * (syy - sy * sy / n); return v > 0 ? (sxy - sx * sy / n) / Math.sqrt(v) : -1;
+  };
+  // 100 ms means first, then 10 ms around the best
+  const down = (X) => { const o = new Float32Array(Math.floor(X.length / 10)); for (let i = 0; i < o.length; i++) { let s = 0; for (let k = 0; k < 10; k++) s += X[i * 10 + k]; o[i] = s / 10; } return o; };
+  const a10 = down(A), b10 = down(B); let best = { d: 0, r: -1 };
+  for (let d = -Math.floor(maxShift / 10); d <= Math.floor(maxShift / 10); d++) { const r = corr(a10, b10, d, 10); if (r > best.r) best = { d: d * 10, r }; }
+  let fine = best;
+  for (let d = best.d - 15; d <= best.d + 15; d++) { const r = corr(A, B, d, 1); if (r > fine.r) fine = { d, r }; }
+  return fine;
+}
+async function borrowWords(project, file, partners, sourcesOf) {
+  const fd = mediaInfo(file).dur || 0;
+  const cands = [...new Set([...partners, ...sourcesOf()])].filter(c => path.resolve(c) !== path.resolve(file) && fs.existsSync(c) && ownWords(project, c));
+  cands.sort((x, y) => (partners.includes(y) - partners.includes(x)) || Math.abs((mediaInfo(x).dur || 0) - fd) - Math.abs((mediaInfo(y).dur || 0) - fd));
+  let a; try { a = await envelope(file, { low: 200, high: 3500 }); } catch { return null; }
+  for (const c of cands.slice(0, 8)) {
+    let b; try { b = await envelope(c, { low: 200, high: 3500 }); } catch { continue; }
+    const m = levelMatch(a, b);
+    if (m.r >= 0.8) return { from: c, shift: m.d / 100, r: m.r, tokens: ownWords(project, c).map(k => ({ ...k, t: k.t + m.d / 100 })) };
+  }
+  return null;
+}
 
 function islands(active, bridge = 10, minLen = 6) {
   const out = []; let s = -1, lastOn = -1e9;
@@ -130,15 +187,22 @@ export async function precheck(planPath, { video, type, project, onProgress } = 
 
   // ================= voice: cut edges
   log('precheck: voice edges');
-  const tokCache = new Map();
-  const tokensOf = (file) => {
-    if (!file) return null;
-    if (!tokCache.has(file)) {
-      const base = path.basename(file, path.extname(file));
-      tokCache.set(file, captionsWords(project, base) || whisperWords(file) || null);
+  // transcripts: the voice of each shot (else its video); a file with none borrows the one of the source it was made from
+  const tokCache = new Map(), borrowed = [];
+  let srcList = null; const sourcesOf = () => (srcList = srcList || transcribedSources(project));
+  const resolveWords = async (file) => {
+    if (!file || tokCache.has(file) || !fs.existsSync(file)) return;
+    let tk = ownWords(project, file);
+    if (!tk) {
+      const partners = [...new Set(S.flatMap(s => s.voice === file ? [s.video] : s.video === file ? [s.voice] : []).filter(Boolean))];
+      const b = await borrowWords(project, file, partners, sourcesOf);
+      if (b) { tk = b.tokens; borrowed.push(`${path.basename(file)} ← ${path.basename(b.from)}（ずれ ${b.shift >= 0 ? '+' : ''}${b.shift.toFixed(2)} 秒、一致 ${b.r.toFixed(2)}）`); }
     }
-    return tokCache.get(file);
+    tokCache.set(file, tk || null);
   };
+  for (const s of S) if (!s.mute) await resolveWords(s.voice);
+  for (const s of S) if (!s.mute && !(s.voice && tokCache.get(s.voice))) await resolveWords(s.video);
+  const tokensOf = (file) => (file && tokCache.get(file)) || null;
   const camePrev = (prev, s, file) => prev && (prev.voice || prev.video) === file && prev.b <= s.a + 0.1 && prev.b >= s.a - 1.5;
   let edges = 0, nVoiced = 0;
   for (let j = 0; j < S.length; j++) {
@@ -369,7 +433,7 @@ export async function precheck(planPath, { video, type, project, onProgress } = 
   // ================= report
   const counts = { NG: 0, WARN: 0, INFO: 0, TODO: 0 }; for (const x of items) if (counts[x.level] != null) counts[x.level]++;
   const AREA = { voice: '声の切れ目', words: 'フィラー・言い直し', bgm: 'BGM', sfx: '効果音', picture: '画（寄り・引き）', feedback: '前回の指摘（直したか確かめる）' };
-  const lines = [`先回りチェック  ${name}  ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, `計画: ${S.length} カット ${F} フレーム (${T.toFixed(2)} 秒)、声の切れ目 ${edges} か所、効果音 ${ss.length}、テロップ ${telops.length}、文字起こし: ${wordsFrom || 'なし'}${type ? '、型: ' + type : ''}`, `結果: NG ${counts.NG}、WARN ${counts.WARN}、INFO ${counts.INFO}、前回の指摘 ${counts.TODO}`, ''];
+  const lines = [`先回りチェック  ${name}  ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, `計画: ${S.length} カット ${F} フレーム (${T.toFixed(2)} 秒)、声の切れ目 ${edges} か所、効果音 ${ss.length}、テロップ ${telops.length}、文字起こし: ${wordsFrom || 'なし'}${type ? '、型: ' + type : ''}`, ...(borrowed.length ? [`文字起こしの無い素材は、元の素材のものを音で合わせて使った: ${borrowed.join('、')}`] : []), `結果: NG ${counts.NG}、WARN ${counts.WARN}、INFO ${counts.INFO}、前回の指摘 ${counts.TODO}`, ''];
   for (const a of Object.keys(AREA)) {
     const xs = items.filter(x => x.area === a); if (!xs.length && a !== 'voice') continue;
     lines.push(`== ${AREA[a]}`);
