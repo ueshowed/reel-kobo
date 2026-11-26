@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runFF } from '../src/ffmpeg.js';
-import { precheck } from '../src/check/precheck.js';
+import { precheck, fillerAt } from '../src/check/precheck.js';
+import { parseWhisper } from '../src/build/voice.js';
 import { kindsOf } from '../src/check/kinds.js';
 
 test('precheck: cut inside a sound, sfx too close / not from the library, BGM placed twice, zoom back out', { timeout: 300000 }, async () => {
@@ -44,6 +45,80 @@ test('precheck: cut inside a sound, sfx too close / not from the library, BGM pl
     assert.ok(has('WARN', 'sfx', /近い/), r.text);
     assert.ok(has('WARN', 'sfx', /1 枚のテロップ/), r.text);
     assert.ok(has('WARN', 'picture', /寄りから引き/), r.text);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// a whisper.cpp -ojf segment: tokens [text, dtw seconds]
+const seg = (from, to, text, toks) => ({ offsets: { from: from * 1000, to: to * 1000 }, text, tokens: toks.map(([tx, t]) => ({ text: tx, t_dtw: Math.round(t * 100), offsets: { from: from * 1000, to: to * 1000 } })) });
+const Q = (from, to, ts) => seg(from, to, 'どういう人に', [['どう', ts[0]], ['いう', ts[1]], ['人', ts[2]], ['に', ts[3]]]);
+
+test('parseWhisper: a line said twice in a row is kept, whisper\'s copies are dropped', () => {
+  // asked quietly first, then for real: the segment times touch, the words are apart (楽しかった単位 0:13.55)
+  let r = parseWhisper({ transcription: [Q(19.24, 23.8, [20.96, 21.1, 21.3, 21.5]), Q(23.8, 25.02, [23.9, 24.1, 24.4, 24.8])] });
+  assert.ok(r.tokens.some(k => k.text === 'どう' && Math.abs(k.t - 23.9) < 0.01), 'the real (second) line keeps its words');
+  assert.equal(r.segments.length, 2);
+  // a loop over noise: the third and later copies go
+  r = parseWhisper({ transcription: [0, 1, 2, 3].map(i => Q(10 + i, 11 + i, [10.1 + i, 10.3 + i, 10.5 + i, 10.7 + i])) });
+  assert.equal(r.segments.length, 2);
+  // a copy whose words are piled on one time (the last ありがとうございます twice)
+  r = parseWhisper({ transcription: [Q(28.0, 28.7, [28.1, 28.2, 28.3, 28.4]), Q(28.7, 30.1, [29.58, 29.58, 29.58, 29.58])] });
+  assert.equal(r.segments.length, 1);
+  // a copy with no length, and a copy whose words sit outside its own time
+  r = parseWhisper({ transcription: [Q(97.0, 98.6, [97.2, 97.5, 98.0, 98.5]), Q(98.6, 98.6, [99.0, 99.5, 100.0, 100.6])] });
+  assert.equal(r.segments.length, 1);
+  r = parseWhisper({ transcription: [Q(86.2, 88.7, [88.0, 88.3, 88.5, 88.6]), Q(88.7, 89.2, [90.2, 90.4, 90.6, 90.7])] });
+  assert.equal(r.segments.length, 1);
+  // a copy on the first line's words
+  r = parseWhisper({ transcription: [Q(5, 7, [5.2, 5.6, 6.0, 6.4]), Q(7, 8, [6.2, 7.2, 7.4, 7.6])] });
+  assert.equal(r.segments.length, 1);
+  // 1 s or more apart: kept as before
+  r = parseWhisper({ transcription: [Q(44.7, 47.2, [46.5, 46.7, 47.0, 47.2]), Q(48.7, 50.5, [48.8, 49.2, 49.6, 50.0])] });
+  assert.equal(r.segments.length, 2);
+  assert.deepEqual([...new Set(r.tokens.map(k => k.seg))], [0, 1]);
+});
+
+test('fillerAt: a letter inside a word is not a filler, a filler that starts a phrase is', () => {
+  const W = (list) => list.map(([text, t, s = 0]) => ({ text, t, seg: s, from: 'whisper' }));
+  const C = (list) => list.map(([text, t]) => ({ text, t, from: 'capcut' }));
+  const at = (tk, text) => fillerAt(tk, tk.findIndex(k => k.text === text));
+  // 是非取ってもらえたらいいんじゃないかな: whisper cuts it into 1-letter pieces
+  const tk = W([['是', 31.8], ['非', 31.95], ['撮', 32.14], ['って', 32.37], ['も', 32.55], ['ら', 32.64], ['え', 32.72], ['た', 32.84], ['ら', 33.0], ['いい', 33.0, 1], ['ん', 33.17, 1], ['じゃない', 33.25, 1]]);
+  assert.equal(at(tk, 'え'), null);
+  assert.equal(at(tk, 'ん'), null);
+  // real fillers: え at the head of a segment, え after a comma, pieces that make えっと / うーん / なんか / まあ
+  assert.equal(fillerAt(W([['です', 18.9], ['え', 19.4, 1], ['日本', 19.6, 1]]), 1)?.level, 'WARN');
+  assert.equal(fillerAt(W([['けど', 5.0], ['、', 5.1], ['え', 5.2], ['日本', 5.35]]), 2)?.level, 'WARN');
+  assert.deepEqual(fillerAt(W([['ください', 218.0], ['え', 219.0, 1], ['っと', 219.26, 1], ['サークル', 219.5, 1]]), 1), { level: 'WARN', text: 'えっと', last: 2 });
+  assert.deepEqual(fillerAt(W([['か', 245.8], ['?', 246.0], ['う', 246.02], ['ーん', 246.2], ['そう', 246.6, 1]]), 2), { level: 'WARN', text: 'うーん', last: 3 });
+  assert.deepEqual(fillerAt(W([['けど', 77.8], ['、', 77.96], ['な', 78.04], ['ん', 78.12], ['か', 78.2], ['まあ', 78.36]]), 2), { level: 'INFO', text: 'なんか', last: 4 });
+  assert.equal(fillerAt(W([['なぁ', 3.08], ['ま', 3.88], ['あ', 3.96], ['壊', 4.1]]), 1)?.text, 'まあ');
+  // 向こう: こ+う is not こう here
+  assert.equal(fillerAt(W([['向', 1.0], ['こ', 1.1], ['う', 1.2], ['に', 1.3]]), 1), null);
+  // CapCut words are whole words: a lone え right after a word is a filler, ん glued to です is part of it
+  assert.equal(fillerAt(C([['2', 52.0], ['位', 52.1], ['は', 52.21], ['え', 52.41], ['予', 52.93]]), 3)?.level, 'WARN');
+  assert.equal(fillerAt(C([['たり', 25.5], ['する', 25.55], ['ん', 25.71], ['ですか', 25.79]]), 2), null);
+});
+
+test('precheck: a line whisper wrote twice is not "voice with no words", もらえたら is not a filler', { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-pre2-'));
+  try {
+    const voice = path.join(dir, 'voice.wav');
+    // a quiet question 0.3-1.3, the real one 2.0-3.2, the answer 4.0-5.0
+    await runFF(['-loglevel', 'error', '-y', '-f', 'lavfi', '-i',
+      "aevalsrc=0.05*sin(2*PI*440*t)*between(t\\,0.3\\,1.3)+0.3*sin(2*PI*440*t)*(between(t\\,2.0\\,3.2)+between(t\\,4.0\\,5.0))+0.002*sin(2*PI*1500*t):s=48000:d=6", voice]);
+    const an = path.join(dir, '_analysis', 'voice'); fs.mkdirSync(an, { recursive: true });
+    fs.writeFileSync(path.join(an, 'whisper.json'), JSON.stringify({ transcription: [
+      Q(0.0, 1.9, [0.5, 0.7, 0.9, 1.2]), Q(1.9, 3.4, [2.2, 2.5, 2.8, 3.1]),
+      seg(3.9, 4.25, 'え', [['え', 4.2]]),
+      seg(4.25, 5.1, 'もらえたら', [['も', 4.4], ['ら', 4.5], ['え', 4.6], ['た', 4.7], ['ら', 4.8]]),
+    ] }));
+    const plan = { fps: 30, comment: 'test', shots: [{ src_in: 1.9, frames: 45, video: voice, voice }, { src_in: 3.9, frames: 39, video: voice, voice }] };
+    const pp = path.join(dir, 'edit_plans', 'p.json'); fs.mkdirSync(path.dirname(pp)); fs.writeFileSync(pp, JSON.stringify(plan));
+    const r = await precheck(pp, { project: dir });
+    assert.ok(!r.items.some(x => /言葉が無い/.test(x.msg)), r.text);
+    const fillers = r.items.filter(x => /フィラー/.test(x.msg));
+    assert.equal(fillers.length, 1, r.text);
+    assert.ok(fillers[0].sec >= 1.5 && fillers[0].sec < 1.75, 'the real え at the head of the answer (shot 2 starts at 1.5 s)\n' + r.text);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

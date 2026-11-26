@@ -19,6 +19,37 @@ import { kindsOf, KIND_LABEL } from './kinds.js';
 const STRONG_FILLERS = new Set(['え', 'えー', 'ええ', 'えぇ', 'ええと', 'えーと', 'えっと', 'えーっと', 'あの', 'あのー', 'あのう', 'あー', 'うーん', 'んー', 'えと']);
 const WEAK_FILLERS = new Set(['その', 'なんか', 'まあ', 'まぁ', 'こう', 'ま', 'ん']);
 const LATE = 0.15;                       // whisper token times run ~0.1-0.2 s late
+const PUNCT = /^[、。,.!?！？ー〜～…]+$/;
+const strip = (x) => x.replace(/[、。,.!?！？ー〜～…]/g, '');
+const isFiller = (x) => STRONG_FILLERS.has(x) || WEAK_FILLERS.has(x);
+const fillerLevel = (raw) => { const w = strip(raw); return STRONG_FILLERS.has(raw) || STRONG_FILLERS.has(w) ? 'WARN' : WEAK_FILLERS.has(w) ? 'INFO' : null; };
+// b comes right after a in the same whisper segment (whisper cuts words into pieces: もらえたら -> も ら え た ら)
+const glued = (a, b, gap = 0.3) => !!(a && b && !PUNCT.test(a.text) && (a.seg === undefined || a.seg === b.seg) && b.t - a.t >= -0.05 && b.t - a.t <= gap);
+
+// Is token i of a source transcript a filler? -> { level, text, last (index of its last token) } or null.
+//  whisper: pieces that together make a filler count as one (う+ーん, え+っと, ま+あ, な+ん+か) when they start a phrase
+//           (after a pause, a comma, another segment or another filler). A 1-letter piece glued to the piece before it
+//           is the inside of a word (もら|え|たら, いい|ん|じゃない), not a filler. A real filler starts a phrase.
+//  capcut:  words are whole words, so a lone え is a filler; only ん glued to a word is part of it (する|ん|です).
+export function fillerAt(tk, i) {
+  const k = tk[i], w = strip(k.text);
+  if (k.from === 'whisper') {
+    const opensPhrase = (j) => { const p = tk[j - 1]; return !glued(p, tk[j]) || isFiller(strip(p.text)); };
+    for (const n of [3, 2]) {
+      const g = tk.slice(i, i + n);
+      if (g.length < n || g.some(x => strip(x.text).length > 2 || PUNCT.test(x.text)) || !g.every((x, q) => q === 0 || glued(g[q - 1], x))) continue;
+      const raw = g.map(x => x.text).join('').replace(/[、。,.!?！？…]/g, '');
+      const lv = fillerLevel(raw);
+      if (lv && opensPhrase(i)) return { level: lv, text: raw, last: i + n - 1 };
+    }
+    if (w.length === 1 && isFiller(w) && !opensPhrase(i)) return null;
+  } else if (w === 'ん') {
+    const p = tk[i - 1], nx = tk[i + 1];
+    if ((glued(p, k, 0.25) && !isFiller(strip(p.text))) || (nx && glued(k, nx, 0.25) && !isFiller(strip(nx.text)))) return null;
+  }
+  const lv = fillerLevel(k.text);
+  return lv ? { level: lv, text: k.text, last: i } : null;
+}
 const tc = (s) => { const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}`; };
 const r2 = (x) => Math.round(x * 100) / 100;
 
@@ -36,7 +67,7 @@ function captionsWords(project, base) {
 function whisperWords(file) {
   const j = path.join(path.dirname(file), '_analysis', path.basename(file, path.extname(file)), 'whisper.json');
   if (!fs.existsSync(j)) return null;
-  try { return parseWhisper(JSON.parse(fs.readFileSync(j, 'utf8'))).tokens.map(k => ({ t: k.t - LATE, text: k.text, from: 'whisper' })); } catch { return null; }
+  try { return parseWhisper(JSON.parse(fs.readFileSync(j, 'utf8'))).tokens.map(k => ({ t: k.t - LATE, text: k.text, seg: k.seg, from: 'whisper' })); } catch { return null; }
 }
 
 function islands(active, bridge = 10, minLen = 6) {
@@ -189,19 +220,21 @@ export async function precheck(planPath, { video, type, project, onProgress } = 
   const shotText = [];
   for (const s of S) {
     if (s.mute) { shotText.push(''); continue; }
-    let tk = null;
-    for (const file of [s.voice, s.video].filter(Boolean)) { tk = tokensOf(file); if (tk) break; }
+    let tk = null, src = null;
+    for (const file of [s.voice, s.video].filter(Boolean)) { tk = tokensOf(file); src = file; if (tk) break; }
     if (!tk) { shotText.push(''); continue; }
     wordsFrom = wordsFrom || tk[0].from;
     const inShot = tk.filter(k => k.t >= s.a - 0.02 && k.t < s.b - 0.03);
     shotText.push(inShot.map(k => k.text).join(''));
-    for (const k of inShot) {
-      const w = k.text.replace(/[、。,.!?！？ー〜～…]/g, '');
-      const key = s.video + '|' + k.t;
+    for (let i = 0; i < tk.length; i++) {
+      const k = tk[i]; if (!(k.t >= s.a - 0.02 && k.t < s.b - 0.03)) continue;
+      const key = src + '|' + i;
       if (seen.has(key)) continue; seen.add(key);
+      const fl = fillerAt(tk, i); if (!fl) continue;
+      for (let q = i + 1; q <= fl.last; q++) seen.add(src + '|' + q);
       const at = (s.f0 + (k.t - s.a) * fps) / fps;
-      if (STRONG_FILLERS.has(w) || STRONG_FILLERS.has(k.text)) add('WARN', 'words', at, `フィラー「${k.text}」が残っている（切る）`);
-      else if (WEAK_FILLERS.has(w)) add('INFO', 'words', at, `つなぎ言葉かもしれない「${k.text}」（文の中で要る言葉か耳で確かめる）`);
+      if (fl.level === 'WARN') add('WARN', 'words', at, `フィラー「${fl.text}」が残っている（切る）`);
+      else add('INFO', 'words', at, `つなぎ言葉かもしれない「${fl.text}」（文の中で要る言葉か耳で確かめる）`);
     }
   }
   // restarts: the same 2-6 letters twice in a row inside a shot, or across a cut (the particle heard twice)

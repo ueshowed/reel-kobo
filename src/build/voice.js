@@ -17,21 +17,41 @@ export function whisperPaths() {
   return { cli, model };
 }
 
-// tokens: [{ t (s), text }], segments: [{ from, to, text }]
+// tokens: [{ t (s), text, seg (index of its segment) }], segments: [{ from, to, text }]
+const PUNCT_ONLY = /^[、。,.!?！？ー〜～…]+$/;
 export function parseWhisper(j) {
-  const tokens = [], segments = []; let prev = '', prevTo = -1e9;
+  const tokens = [], segments = []; let prev = null;
   for (const s of j.transcription || []) {
-    // whisper sometimes repeats a segment: drop it only when it follows right after (a later one with the same words
-    // can be the real line, e.g. a question asked quietly first while getting ready, then for real)
-    const tx = (s.text || '').trim(); if (!tx || (tx === prev && s.offsets.from / 1000 - prevTo < 1)) continue; prev = tx; prevTo = s.offsets.to / 1000;
-    segments.push({ from: s.offsets.from / 1000, to: s.offsets.to / 1000, text: tx.replace(/\s/g, '') });
+    const tx = (s.text || '').trim(); if (!tx) continue;
+    const from = s.offsets.from / 1000, to = s.offsets.to / 1000;
+    const tks = [];
     for (const tk of s.tokens || []) {
       if (/^\[_/.test(tk.text)) continue;
       const t = tk.t_dtw >= 0 ? tk.t_dtw / 100 : tk.offsets.from / 1000;
-      const text = (tk.text || '').replace(/\s/g, ''); if (text) tokens.push({ t, text });
+      const text = (tk.text || '').replace(/\s/g, ''); if (text) tks.push({ t, text });
     }
+    const wt = tks.filter(k => !PUNCT_ONLY.test(k.text)).map(k => k.t);
+    const cur = { tx, from, to, wt, run: prev && prev.tx === tx ? prev.run + 1 : 1 };
+    const last = prev; prev = cur;
+    if (last && last.tx === tx && from - last.to < 1 && !realRepeat(cur, last)) continue;
+    const seg = segments.length;
+    segments.push({ from, to, text: tx.replace(/\s/g, '') });
+    for (const k of tks) tokens.push({ ...k, seg });
   }
   return { tokens, segments };
+}
+// whisper sometimes repeats a segment right after itself (a loop over noise / music, or the last line twice). The same words
+// can also really be said twice in a row (a question asked quietly while getting ready, then for real; 作ります 作ります).
+// The segment times of the two then touch, so they cannot tell; the word times (DTW) can: a real second line has its
+// words spread over its own time, after the first line's words. A copy has its words piled on one time, on the first
+// line's words or outside its own time, or comes a third time in a row.
+function realRepeat(b, a) {
+  const n = b.wt.length; if (b.run > 2 || n < 2 || b.to - b.from < 0.3) return false;
+  const lo = Math.min(...b.wt), hi = Math.max(...b.wt);
+  if (hi - lo < 0.05 * (n - 1)) return false;                         // piled on one time
+  if (a.wt.length && lo <= Math.max(...a.wt)) return false;            // on the first line's words
+  const med = [...b.wt].sort((x, y) => x - y)[Math.floor(n / 2)];
+  return med >= b.from - 0.5 && med <= b.to + 0.5;                     // its words are in its own time
 }
 
 export async function transcribe(media, { prompt, onProgress } = {}) {
