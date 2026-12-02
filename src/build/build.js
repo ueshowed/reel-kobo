@@ -148,6 +148,9 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
         else warn.push(`cut ${ci}: 終わりが言葉の途中かもしれない（${(+c.out).toFixed(2)}。近くに音の谷がない）`);
       } else { const p = prevIsl(s, b); if (p && b - p[1] / 100 <= 0.5 && p[1] / 100 > a) b = Math.min(b, consonantAfter(s, p[1] / 100) + padOut); }
       const nx = nextIsl(s, b - padOut + 0.001); if (nx && nx[0] / 100 < b && nx[0] / 100 > a + 0.1) b = Math.max(nx[0] / 100 - 0.02, a + 0.1);   // no head of the next word ("n" hum)
+      // exact_in / exact_out: keep that side at the given second (set from the loudness graph by hand)
+      if (c.exact_in) a = +c.in - s.lag;
+      if (c.exact_out) b = +c.out - s.lag;
     }
     // jet cut: pauses >= jetGap inside become cuts
     let parts = [[a, b]];
@@ -204,7 +207,7 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
       // 1) the longest common start; 2) else the best letter-pair overlap (whisper misreads words: 新歓期 -> 新換気)
       const from = Math.max(ps[0].a - 0.3, usedTok[ci] ?? -1), to = ps[ps.length - 1].b + 0.3;
       const tk = s.tokens.filter(x => x.t >= from && x.t <= to);
-      const full = norm(t.text), want = full.slice(0, 6); let best = null;
+      const full = norm(String(t.text).split('|')[0].replace(/<\/?[a-z]+>/g, '')), want = full.slice(0, 6); let best = null;   // "|" = translation line (dual)
       for (let i = 0; i < tk.length; i++) {
         const cat = norm(tk.slice(i, i + 6).map(x => x.text).join(''));
         let k = 0; while (k < want.length && k < cat.length && want[k] === cat[k]) k++;
@@ -238,7 +241,8 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
       how = 'first voice (not in the transcript)'; warn.push(`telop ${ti}「${t.text.replace(/\n/g, ' ')}」: 文字起こしで見つからないので、声の出だしに合わせた（確かめる）`);
     }
     const vf = toFrame(ci, onset), head = cutHead(ci);
-    let f0 = vf - head <= lead ? head : vf - lead;
+    // at_head: the telop switches with the picture (a reaction cut whose words start right after the cut)
+    let f0 = t.at_head || vf - head <= lead ? head : vf - lead;
     subs.push({ ti, t, ci, f0, voiceFrame: vf, onset, how });
   }
   subs.sort((x, y) => x.f0 - y.f0);
@@ -299,9 +303,18 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
 
   // ---------------------------------------------------------------- voice tracks (-16 LUFS over the used parts)
   const voices = {}; const voiceOf = {};
+  // one gain per voice FILE (all sources that share a microphone): a speaker who goes on over a cut to another
+  // picture (a reaction shot) must not jump in level, which sounds like a change of microphone
+  const fileGain = {};
+  for (const s of Object.values(S)) {
+    if (fileGain[s.voice] != null) continue;
+    const keys = Object.values(S).filter(o => o.voice === s.voice).map(o => o.key);
+    const used = pieces.filter(p => keys.includes(p.src) && !p.mute).map(p => [p.a, p.b]); if (!used.length) continue;
+    fileGain[s.voice] = { I: await lufsOfRanges(s.voice, used) };
+  }
   for (const s of Object.values(S)) {
     const used = pieces.filter(p => p.src === s.key && !p.mute).map(p => [p.a, p.b]); if (!used.length) continue;
-    const I = await lufsOfRanges(s.voice, used); const gain = (sb.voice_lufs ?? -16) - I;
+    const I = fileGain[s.voice].I; const gain = (sb.voice_lufs ?? -16) - I;
     const wav = path.join(outDir, `voice_${s.key}.wav`);
     // voice-time -> video-time: shift by lag (video_t = voice_t + lag)
     const shift = s.lag > 0 ? `adelay=${Math.round(s.lag * 1000)}:all=1,` : s.lag < 0 ? `atrim=start=${(-s.lag).toFixed(3)},asetpts=PTS-STARTPTS,` : '';
@@ -313,7 +326,7 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   // ---------------------------------------------------------------- plan
   const videos = {};
   for (const s of Object.values(S)) videos[s.video.replace(/\\/g, '/')] = { w: s.vi.w, h: s.vi.h, duration: r3(s.vi.dur) };
-  const shots = pieces.map(p => ({ src_in: r3(p.a + S[p.src].lag), frames: p.n, framing: p.framing, ...(sb.cuts[p.cut].zoom ? { zoom: sb.cuts[p.cut].zoom } : {}), ...(sb.cuts[p.cut].grade ? { grade: sb.cuts[p.cut].grade } : {}), video: S[p.src].video.replace(/\\/g, '/'), voice: p.mute ? '' : (voiceOf[p.src] || ''), note: `${p.cut}: ${(p.a + S[p.src].lag).toFixed(2)}-${(p.b + S[p.src].lag).toFixed(2)} ${p.note}`.trim() }));
+  const shots = pieces.map(p => ({ src_in: r3(p.a + S[p.src].lag), frames: p.n, framing: p.framing, ...(sb.cuts[p.cut].zoom ? { zoom: sb.cuts[p.cut].zoom } : {}), ...(sb.cuts[p.cut].grade ? { grade: sb.cuts[p.cut].grade } : {}), ...(sb.cuts[p.cut].gain ? { voice_gain: +sb.cuts[p.cut].gain } : {}), video: S[p.src].video.replace(/\\/g, '/'), voice: p.mute ? '' : (voiceOf[p.src] || ''), note: `${p.cut}: ${(p.a + S[p.src].lag).toFixed(2)}-${(p.b + S[p.src].lag).toFixed(2)} ${p.note}`.trim() }));
   const plan = { fps, comment: `Built by reel-kobo from a storyboard (${new Date().toISOString().slice(0, 16)})`, framings: sb.framings, videos, voices, shots, styles: {}, texts: [], images, sfx };
   if (sb.grade) plan.grade = { filter: sb.grade };
   if (sb.bgm) {

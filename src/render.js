@@ -26,7 +26,7 @@ export function shotsOf(plan) {
   let f = 0;
   return plan.shots.map((sh) => {
     const fr = plan.framings[sh.framing] || { s: 1, cx: 0.5, cy: 0.5 };
-    const s = { f0: f, n: sh.frames | 0, video: sh.video ?? plan.video, voice: ('voice' in sh) ? sh.voice : plan.voice, src: +sh.src_in, s: +fr.s, cx: +fr.cx, cy: +fr.cy, note: sh.note || '', zoom: sh.zoom || null, grade: sh.grade ?? (plan.grade ? plan.grade.filter : '') };
+    const s = { f0: f, n: sh.frames | 0, video: sh.video ?? plan.video, voice: ('voice' in sh) ? sh.voice : plan.voice, gain: +(sh.voice_gain || 0), src: +sh.src_in, s: +fr.s, cx: +fr.cx, cy: +fr.cy, note: sh.note || '', zoom: sh.zoom || null, grade: sh.grade ?? (plan.grade ? plan.grade.filter : '') };
     f += s.n; return s;
   });
 }
@@ -202,9 +202,9 @@ export async function renderPlan(planPath, opt = {}) {
   const aud = [];
   for (const sg of segs) {
     if (!sg.voice) continue;
-    const len = sg.n / fps, at = sg.f0 / fps, last = aud[aud.length - 1];
-    if (last && last.path === sg.voice && Math.abs(last.ss + last.len - sg.src) < 0.002 && Math.abs(last.at + last.len - at) < 0.002) { last.len += len; continue; }
-    aud.push({ path: sg.voice, ss: sg.src, len, at, vol: 1, fade: true });
+    const len = sg.n / fps, at = sg.f0 / fps, last = aud[aud.length - 1], vol = sg.gain ? Math.pow(10, sg.gain / 20) : 1;
+    if (last && last.path === sg.voice && last.vol === vol && Math.abs(last.ss + last.len - sg.src) < 0.002 && Math.abs(last.at + last.len - at) < 0.002) { last.len += len; continue; }
+    aud.push({ path: sg.voice, ss: sg.src, len, at, vol, fade: true });
   }
   if (plan.bgm) {
     const b = plan.bgm; let cur = 0; const spans = [];

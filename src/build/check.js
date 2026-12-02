@@ -17,7 +17,7 @@ export function voiceCheck(built, sb) {
   for (const t of report.telops) {
     let heard = '';
     for (const p of pieces) { const o0 = Math.max(p.f0, t.f0), o1 = Math.min(p.f0 + p.n, t.f1); if (o1 <= o0 || p.mute) continue; heard += tokensIn(p.src, p.a + (o0 - p.f0) / fps, p.a + (o1 - p.f0) / fps); }
-    const c = contained(norm(t.text), norm(heard));
+    const c = contained(norm(String(t.text).split('|')[0].replace(/<\/?[a-z]+>/g, '')), norm(heard));   // "|" = translation line (dual)
     if (!norm(heard)) out.push({ kind: 'telop-without-voice', at: sec(t.f0), text: t.text, msg: 'テロップが出ている間に言葉が聞こえない（切れている? 文字起こしの漏れ?）' });
     else if (c < 0.5) out.push({ kind: 'telop-mismatch', at: sec(t.f0), text: t.text, heard: norm(heard), msg: `テロップと声が合わない（一致 ${(c * 100).toFixed(0)}%）` });
   }
