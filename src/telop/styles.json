@@ -44,5 +44,12 @@
   "ttl":     { "base": "serif", "size": 88, "stroke": "#FFFFFF", "stroke_width": 0.09, "stops": [[0, "#2638F0"], [1, "#1424C4"]], "glow": ["#FFFFFF", 0.7], "note": "企画タイトルの文字（色の極太明朝＋白フチ＋白い光彩）。上に出しっぱなしのタイトルにも。色は大学カラーに変えてよい" },
   "ttl_box": { "kind": "box", "font": "gothic", "size": 64, "fill": "#FFFFFF", "box_color": "#3A2A80", "pad_x": 0.22, "pad_y": 0.14, "radius": 0.08, "note": "タイトルの頭の大学名・「〇〇生」の箱（大学カラーの角丸の箱に白）" },
   "ttl_g":   { "base": "gothic", "size": 72, "stroke": "#FFFFFF", "stroke_width": 0.08, "outer": "#E8820C", "outer_width": 0.045, "stops": [[0, "#141414"], [1, "#141414"]], "drop": true, "note": "上に出しっぱなしのタイトルの文字（黒の極太ゴシック＋白フチ＋橙の外フチ）。1 人に聞く型" },
-  "cta":     { "kind": "box", "font": "gothic", "size": 60, "fill": "#A0101E", "box_color": "#FFFFFF", "pad_x": 0.3, "pad_y": 0.2, "radius": 0.18, "note": "締めの CTA（白い角丸の箱＋暗赤の太字「〇〇はコメントへ!」）。タイトルの位置に" }
+  "cta":     { "kind": "box", "font": "gothic", "size": 60, "fill": "#A0101E", "box_color": "#FFFFFF", "pad_x": 0.3, "pad_y": 0.2, "radius": 0.18, "note": "締めの CTA（白い角丸の箱＋暗赤の太字「〇〇はコメントへ!」）。タイトルの位置に" },
+  "gm_cap": { "kind": "plain", "font": "Noto Serif JP Regular", "size": 54, "fill": "#FFFFFF", "tracking": 0.1, "line_gap": 0.3, "note": "グルメ（ナレーション食レポ）の本文の字幕。白の細い明朝、フチなし、ごく薄いぼかし影、字間広め。画面の中央 y 0.50",
+    "shadows": [ { "color": "#000000", "alpha": 0.35, "blur": 0.18, "dx": 0, "dy": 0.02 } ] },
+  "gm_title": { "kind": "plain", "font": "serif", "size": 88, "fill": "#FFFFFF", "line_gap": 0.02, "note": "グルメのシリーズ名（「卒業までに」→「〇〇100ヶ所／巡る／〇〇生」）。白の極太明朝＋柔らかい黒い影",
+    "shadows": [ { "color": "#000000", "alpha": 0.45, "blur": 0.2, "dx": 0, "dy": 0.03 } ] },
+  "gm_ep": { "kind": "plain", "font": "Noto Serif JP Medium", "size": 60, "fill": "#FFFFFF", "tracking": 0.05, "note": "グルメの「第N話」", "shadows": [ { "color": "#000000", "alpha": 0.35, "blur": 0.18, "dx": 0, "dy": 0.02 } ] },
+  "gm_card": { "kind": "box", "font": "Noto Serif JP Bold", "size": 64, "fill": "#FFFFFF", "box_color": "#00000073", "pad_x": 0.6, "pad_y": 0.45, "radius": 0.25, "note": "グルメの店名カード（黒 45% の角丸の箱＋白の太めの明朝）。住所は gm_addr を箱の下側に重ねる" },
+  "gm_addr": { "kind": "plain", "font": "Noto Serif JP Bold", "size": 28, "fill": "#FFFFFF", "tracking": 0.03, "note": "グルメの店名カードの住所（小さい白の明朝）" }
 }
