@@ -1,6 +1,7 @@
 // Telop drawing with Skia (@napi-rs/canvas). Port of the GDI+ renderer that the telop quality review was done on.
 // Kinds: outline (gradient fill + inner/outer edge + shadows/glow), plain (fill + shadows; {braces} = emphasis),
-// label (fill + edge), band (full-width bar with text), box (text on a rounded box).
+// label (fill + edge), band (full-width bar with text), box (text on a rounded box; optional gradient letters),
+// dual (a caption + a small translation line under it), tag (name tag with a small flag).
 // Sizes are in 1080-wide canvas px times k (k = 2 for a 4K canvas). PNGs are cropped to the ink plus a margin;
 // "plain" keeps the em box of a kanji vertically, so captions share one baseline.
 import { createCanvas } from '@napi-rs/canvas';
@@ -145,14 +146,48 @@ function renderOutline(text, st, k) {
 }
 
 // ---------------------------------------------------------------- plain (+ {emphasis})
+// "<m>A大学</m>" in a plain caption: the word gets its own fill color + a thin edge (st.word_colors: { m: { fill, edge } })
+function renderColored(text, st, k) {
+  const f = useFont(st.font); const em = st.size * k;
+  const WC = Object.assign({ m: { fill: '#3B1E8F', edge: '#FFFFFF' }, w: { fill: '#8E1630', edge: '#FFFFFF' }, keio: { fill: '#0B2A6E', edge: '#FFFFFF' }, g: { fill: '#E0A92E', edge: '#3A2200' } }, st.word_colors || {});
+  const mc = createCanvas(8, 8).getContext('2d'); setFont(mc, f, em); const M = metrics(mc);
+  const pitch = (M.asc + M.desc) * (1 + num(st, 'line_gap'));
+  const runs = []; let y = M.asc;
+  String(text).split('\n').forEach((ln) => {
+    const parts = [...ln.matchAll(/<([a-z]+)>([^<]*)<\/\1>|[^<]+/g)].map(m => (m[1] ? { s: m[2], c: m[1] } : { s: m[0], c: null }));
+    let w = 0; for (const r of parts) w += mc.measureText(r.s).width;
+    let x = -w / 2; for (const r of parts) { runs.push({ ...r, x, base: y }); x += mc.measureText(r.s).width; }
+    y += pitch;
+  });
+  const paint = (g, op, which) => { setFont(g, f, em); for (const r of runs) { if (which === 'n' && r.c || which && which !== 'n' && r.c !== which) continue; g[op](r.s, r.x, r.base); } };
+  const lw = Math.max(...runs.map(r => Math.abs(r.x) * 2 + mc.measureText(r.s).width * 2)) + 4 * em, lh = y + 4 * em;
+  const b = inkBounds(lw, lh, lw / 2, 2 * em, (g) => { g.fillStyle = '#000'; paint(g, 'fillText'); });
+  const top = 0, bot = M.asc + M.desc + (y / pitch - 1) * pitch;
+  const edgeW = num(st, 'edge_width') * em, cEdge = num(st, 'word_edge', 0.09) * em;
+  const shList = st.shadows || [];
+  const pad = Math.trunc(Math.max(edgeW, cEdge) + shadowPad(shList, em) + 6);
+  const W = Math.ceil(b.right - b.left) + 2 * pad, H = Math.ceil(Math.max(bot, b.bottom) - Math.min(top, b.top)) + 2 * pad;
+  const dx = pad - b.left, dy = pad - Math.min(top, b.top);
+  const out = createCanvas(W, H); const g = out.getContext('2d'); g.lineJoin = 'round';
+  const at = (gg, op, which) => { gg.save(); gg.translate(dx, dy); paint(gg, op, which); gg.restore(); };
+  if (shList.length) drawShadows(g, W, H, em, shList, Math.max(edgeW, cEdge), (gg, op) => at(gg, op));
+  if (edgeW > 0) { g.strokeStyle = rgba(st.edge_color); g.lineWidth = edgeW; at(g, 'strokeText', 'n'); }
+  for (const c of new Set(runs.filter(r => r.c).map(r => r.c))) { const wc = WC[c] || WC.m; g.strokeStyle = rgba(wc.edge); g.lineWidth = cEdge; at(g, 'strokeText', c); }
+  g.fillStyle = rgba(st.fill); at(g, 'fillText', 'n');
+  for (const c of new Set(runs.filter(r => r.c).map(r => r.c))) { g.fillStyle = rgba((WC[c] || WC.m).fill); at(g, 'fillText', c); }
+  return out;
+}
+
 function renderPlain(text, st, k) {
+  if (/<([a-z]+)>[^<]*<\/\1>/.test(String(text))) return renderColored(text, st, k);
   if (String(text).includes('{') && st.emph) return renderRich(text, st, k);
   const f = useFont(st.font); const em = st.size * k;
   const mc = createCanvas(8, 8).getContext('2d'); setFont(mc, f, em);
   const lines = String(text).split('\n'); const M = metrics(mc); const pitch = (M.asc + M.desc) * (1 + num(st, 'line_gap'));
-  const L = lines.map((s, i) => ({ s, x: -mc.measureText(s).width / 2, base: M.asc + i * pitch }));
+  const al = st.align || 'center';   // left / right: lines share their left / right edge (the PNG is still placed by its center)
+  const L = lines.map((s, i) => { const w = mc.measureText(s).width; return { s, w, x: al === 'left' ? 0 : al === 'right' ? -w : -w / 2, base: M.asc + i * pitch }; });
   const paint = (g, op) => { setFont(g, f, em); for (const l of L) g[op](l.s, l.x, l.base); };
-  const lw = Math.max(...L.map(l => -l.x * 2)) + 4 * em, lh = lines.length * pitch + 4 * em;
+  const lw = Math.max(...L.map(l => Math.max(Math.abs(l.x), Math.abs(l.x + l.w)) * 2)) + 4 * em, lh = lines.length * pitch + 4 * em;
   const b = inkBounds(lw, lh, lw / 2, 2 * em, (g) => { g.fillStyle = '#000'; paint(g, 'fillText'); });
   let top = 0, bot = M.asc + M.desc + (lines.length - 1) * pitch;   // em box of the kanji
   if (st.ink_v) { top = b.top; bot = b.bottom; }
@@ -264,7 +299,100 @@ function renderBox(text, st, k) {
   g.beginPath();
   if (r > 0) { g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.closePath(); } else g.rect(0, 0, W, H);
   g.fillStyle = rgba(st.box_color); g.fill();
-  g.translate(px - b.left, py - topY); g.fillStyle = rgba(st.fill); paint(g);
+  g.translate(px - b.left, py - topY);
+  if (st.stops) {   // gradient letters: left -> right (stops_dir "h", default) or top -> bottom ("v")
+    const gr = st.stops_dir === 'v' ? g.createLinearGradient(0, b.top, 0, b.bottom) : g.createLinearGradient(b.left, 0, b.right, 0);
+    for (const [p, c] of st.stops) gr.addColorStop(Math.max(0, Math.min(1, +p)), rgba(c));
+    g.fillStyle = gr;
+  } else g.fillStyle = rgba(st.fill);
+  paint(g);
+  return out;
+}
+
+// ---------------------------------------------------------------- dual: a caption line with a small translation under it
+// text "日本語|번역" (the part after "|" is optional). st.main / st.sub are full style objects (any kind), st.gap = px at 1080
+// between the two images (negative pulls the sub line up into the main line's shadow margin).
+function renderDual(text, st, k) {
+  const i = String(text).indexOf('|');
+  const a = i < 0 ? String(text) : String(text).slice(0, i), b = i < 0 ? '' : String(text).slice(i + 1).trim();
+  const top = drawTelop(a, st.main, k);
+  if (!b) return top;
+  const bot = drawTelop(b, st.sub, k);
+  const gap = num(st, 'gap') * k;
+  const W = Math.max(top.width, bot.width), H = Math.ceil(top.height + gap + bot.height);
+  const out = createCanvas(W, H); const g = out.getContext('2d');
+  g.drawImage(top, Math.round((W - top.width) / 2), 0);
+  g.drawImage(bot, Math.round((W - bot.width) / 2), Math.round(top.height + gap));
+  return out;
+}
+
+// ---------------------------------------------------------------- tag: name tag (rounded box + name + small flag)
+// text "Name|jp" (flag code after "|": jp / cn / kr; none = no flag). st: font, size, height, radius, pad_l, pad_r,
+// flag_w, flag_h, flag_gap (px at 1080), fill (text color), box_color, colors { jp, cn, kr } (box color per flag).
+function drawFlag(g, cc, x, y, w, h, k) {
+  g.save(); g.translate(x, y);
+  const r = Math.min(w, h) * 0.08;
+  const clip = () => { g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.closePath(); };
+  clip(); g.save(); g.clip();
+  const star = (cx, cy, R, rot) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5; const rr = i % 2 ? R * 0.382 : R; g.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); } g.closePath(); g.fill(); };
+  if (cc === 'jp') {
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#BC002D'; g.beginPath(); g.arc(w / 2, h / 2, h * 0.3, 0, Math.PI * 2); g.fill();
+  } else if (cc === 'cn') {
+    g.fillStyle = '#DE2910'; g.fillRect(0, 0, w, h); g.fillStyle = '#FFDE00';
+    const u = w / 30, v = h / 20;
+    star(5 * u, 5 * v, 3 * v, 0);
+    for (const [sx, sy] of [[10, 2], [12, 4], [12, 7], [10, 9]]) star(sx * u, sy * v, 1 * v, Math.atan2(5 - sy, 5 - sx) + Math.PI / 2);
+  } else if (cc === 'kr') {
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, w, h);
+    const R = h * 0.25, ang = Math.atan2(2, 3);
+    g.save(); g.translate(w / 2, h / 2); g.rotate(ang);
+    g.fillStyle = '#0047A0'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#CD2E3A'; g.beginPath(); g.arc(0, 0, R, Math.PI, 0); g.fill();
+    g.beginPath(); g.arc(-R / 2, 0, R / 2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#0047A0'; g.beginPath(); g.arc(R / 2, 0, R / 2, 0, Math.PI * 2); g.fill();
+    g.restore();
+    // trigrams (simplified: three bars per corner, along the diagonals)
+    g.fillStyle = '#000000';
+    const bw = h * 0.25, bh = h * 0.042, bg = h * 0.03, d = h * 0.43;
+    const corners = [[-1, -1, [0, 0, 0]], [1, 1, [1, 1, 1]], [1, -1, [1, 0, 1]], [-1, 1, [0, 1, 0]]];
+    for (const [sx, sy, brk] of corners) {
+      const a = Math.atan2(sy * 2, sx * 3);
+      g.save(); g.translate(w / 2 + Math.cos(a) * d * 1.25, h / 2 + Math.sin(a) * d); g.rotate(a + Math.PI / 2);
+      for (let j = 0; j < 3; j++) {
+        const yy = (j - 1) * (bh + bg) - bh / 2;
+        if (brk[j]) { g.fillRect(-bw / 2, yy, bw * 0.45, bh); g.fillRect(bw * 0.05, yy, bw * 0.45, bh); } else g.fillRect(-bw / 2, yy, bw, bh);
+      }
+      g.restore();
+    }
+  } else { g.restore(); g.restore(); return; }
+  g.restore();
+  clip(); g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = Math.max(1, 0.8 * k); g.stroke();
+  g.restore();
+}
+// text "Name|code" or "Name|code|sub line" (sub line = affiliation under the name, in st.sub_font / st.sub_size).
+// code: jp / cn / kr draw a flag; any other code only picks the box color from st.colors.
+function renderTag(text, st, k) {
+  const parts = String(text).split('|');
+  const name = parts[0], cc = (parts[1] || '').trim().toLowerCase(), sub = (parts[2] || '').trim();
+  const f = useFont(st.font); const em = st.size * k;
+  const r = num(st, 'radius', 28) * k, pl = num(st, 'pad_l', 40) * k, pr = num(st, 'pad_r', 32) * k;
+  const hasFlag = ['jp', 'cn', 'kr'].includes(cc);
+  const fw = num(st, 'flag_w', 66) * k, fh = num(st, 'flag_h', 44) * k, fg = num(st, 'flag_gap', 20) * k;
+  const mc = createCanvas(8, 8).getContext('2d'); setFont(mc, f, em);
+  const tw = mc.measureText(name).width; const cap = mc.measureText(/[぀-鿿]/.test(name) ? '漢' : 'H').actualBoundingBoxAscent;
+  let sf = null, sem = 0, sw = 0, scap = 0;
+  if (sub) { sf = useFont(st.sub_font || st.font); sem = num(st, 'sub_size', 30) * k; setFont(mc, sf, sem); sw = mc.measureText(sub).width; scap = mc.measureText('漢').actualBoundingBoxAscent; }
+  const gapL = num(st, 'sub_gap', 14) * k;
+  const H = sub ? Math.max(num(st, 'height', 112) * k, cap + gapL + scap + 2 * num(st, 'pad_v', 22) * k) : num(st, 'height', 112) * k;
+  const W = Math.ceil(pl + Math.max(tw + (hasFlag ? fg + fw : 0), sw) + pr);
+  const out = createCanvas(W, Math.ceil(H)); const g = out.getContext('2d');
+  g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.closePath();
+  g.fillStyle = rgba((st.colors && st.colors[cc]) || st.box_color || '#EBE5E5'); g.fill();
+  const top = (H - (sub ? cap + gapL + scap : cap)) / 2;
+  setFont(g, f, em); g.fillStyle = rgba(st.fill || '#111111'); g.fillText(name, pl, top + cap + num(st, 'text_dy') * k);
+  if (hasFlag) drawFlag(g, cc, pl + tw + fg, top + cap / 2 - fh / 2, fw, fh, k);
+  if (sub) { setFont(g, sf, sem); g.fillStyle = rgba(st.sub_fill || st.fill || '#111111'); g.fillText(sub, pl, top + cap + gapL + scap); }
   return out;
 }
 
@@ -275,6 +403,8 @@ export function drawTelop(text, st, k = 2) {
     case 'label': return renderLabel(text, st, k);
     case 'band': return renderBand(text, st, k);
     case 'box': return renderBox(text, st, k);
+    case 'dual': return renderDual(text, st, k);
+    case 'tag': return renderTag(text, st, k);
     default: throw new Error('テロップの種類が分かりません: ' + st.kind);
   }
 }
