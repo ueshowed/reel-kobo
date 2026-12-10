@@ -1,22 +1,27 @@
 // Finding and running ffmpeg on Windows and macOS.
-// Order: REEL_KOBO_FFMPEG -> ffmpeg-static (npm) -> ffmpeg on PATH.
+// Order: REEL_KOBO_FFMPEG -> ffmpeg-static (npm) -> ~/.reel-kobo/bin (reel-kobo setup; a plugin install skips npm scripts) -> ffmpeg on PATH.
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { homeDir } from './knowledge.js';
 
 const require = createRequire(import.meta.url);
 let cached = null;
+export const localFfmpeg = () => path.join(homeDir(), 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+export function resetFfmpegPath() { cached = null; }
 export function ffmpegPath() {
   if (cached) return cached;
   const cands = [];
   if (process.env.REEL_KOBO_FFMPEG) cands.push(process.env.REEL_KOBO_FFMPEG);
   try { const p = require('ffmpeg-static'); if (p) cands.push(p); } catch { }
+  cands.push(localFfmpeg());
   cands.push(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
   for (const c of cands) {
     const ok = (c.includes('/') || c.includes('\\')) ? fs.existsSync(c) : spawnSync(c, ['-version'], { stdio: 'ignore' }).status === 0;
     if (ok) return (cached = c);
   }
-  throw new Error('ffmpeg が見つかりません。`npm install-scripts approve ffmpeg-static` のあと `npm rebuild ffmpeg-static` を実行するか、ffmpeg を入れて PATH に通すか、REEL_KOBO_FFMPEG に場所を書いてください。');
+  throw new Error('ffmpeg が見つかりません。`reel-kobo setup --only ffmpeg`（Claude からは kobo_setup）で入れるか、ffmpeg を入れて PATH に通すか、REEL_KOBO_FFMPEG に場所を書いてください。');
 }
 
 // Run ffmpeg; resolves with stderr text (or stdout with { stdout: true }). Rejects with the last lines on a non-zero exit.

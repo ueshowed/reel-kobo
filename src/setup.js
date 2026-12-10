@@ -9,7 +9,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { homeDir } from './knowledge.js';
 import { config, whisperPaths } from './build/voice.js';
-import { ffmpegPath } from './ffmpeg.js';
+import zlib from 'node:zlib';
+import { ffmpegPath, localFfmpeg, resetFfmpegPath } from './ffmpeg.js';
 import { FONTS, fontDirs, downloadFonts } from './telop/fonts.js';
 
 const PKG_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,6 +48,23 @@ async function download(url, dest, onLine, label, headers = {}) {
   }
   await new Promise((ok, ng) => ws.end(e => e ? ng(e) : ok()));
   fs.renameSync(tmp, dest);
+  return dest;
+}
+
+// ---------------------------------------------------------------- ffmpeg
+// A plugin install runs npm with --ignore-scripts, so ffmpeg-static never fetches its binary. Same build, fetched here into ~/.reel-kobo/bin.
+const FFMPEG_RELEASE = 'b6.1.1';
+export function hasFfmpeg() { try { ffmpegPath(); return true; } catch { return false; } }
+export async function setupFfmpeg(onLine = () => { }) {
+  resetFfmpegPath();
+  if (hasFfmpeg()) { onLine('ffmpeg: もう入っています → ' + ffmpegPath()); return ffmpegPath(); }
+  const url = `https://github.com/eugeneware/ffmpeg-static/releases/download/${FFMPEG_RELEASE}/ffmpeg-${process.platform}-${process.arch}.gz`;
+  const dest = localFfmpeg(); const gz = dest + '.gz';
+  onLine('ffmpeg（書き出しに使う。約 30〜40MB）をダウンロード中…');
+  await download(url, gz, onLine, 'ffmpeg');
+  fs.writeFileSync(dest, zlib.gunzipSync(fs.readFileSync(gz))); fs.rmSync(gz, { force: true });
+  if (process.platform !== 'win32') fs.chmodSync(dest, 0o755);
+  resetFfmpegPath(); onLine('ffmpeg: 入れました → ' + dest);
   return dest;
 }
 
@@ -152,9 +170,10 @@ function which(cmd) {
 }
 
 // ---------------------------------------------------------------- everything
-export async function setupAll(onLine = () => { }, { fonts = true, sfx = true, whisper = true } = {}) {
+export async function setupAll(onLine = () => { }, { ffmpeg = true, fonts = true, sfx = true, whisper = true } = {}) {
   const done = [], failed = [];
   const step = async (name, fn) => { try { await fn(); done.push(name); } catch (e) { failed.push(`${name}: ${e.message}`); onLine(`× ${name}: ${e.message}`); } };
+  if (ffmpeg) await step('ffmpeg', () => setupFfmpeg(onLine));
   if (fonts) await step('フォント', () => downloadFonts(onLine));
   if (sfx) await step('効果音', () => setupSfx(onLine));
   if (whisper) await step('文字起こし', () => setupWhisper(onLine));
@@ -168,7 +187,7 @@ export function doctor() {
   const major = +process.versions.node.split('.')[0];
   add('Node.js', major >= 20, process.versions.node, 'Node.js 22 以上を https://nodejs.org/ から入れる');
   let ff = null; try { ff = ffmpegPath(); } catch { }
-  add('ffmpeg（書き出し）', !!ff && fs.existsSync(ff), ff || '見つからない', 'npm install をやり直す、または REEL_KOBO_FFMPEG に ffmpeg の場所を書く');
+  add('ffmpeg（書き出し）', !!ff && fs.existsSync(ff), ff || '見つからない', 'reel-kobo setup --only ffmpeg（Claude からは kobo_setup）');
   const fontsMissing = Object.values(FONTS).filter(f => !fontDirs().some(d => f.files.some(n => fs.existsSync(path.join(d, n))))).map(f => f.family);
   add('テロップのフォント', fontsMissing.length === 0, fontsMissing.length ? '無い: ' + fontsMissing.join('・') : Object.values(FONTS).map(f => f.family).join('・'), 'reel-kobo setup（または reel-kobo fonts）');
   const dirs = [...(process.env.REEL_KOBO_SFX || '').split(path.delimiter).filter(Boolean), ...(config().sfx_dirs || [])].filter(d => fs.existsSync(d));

@@ -8,7 +8,7 @@
 - 編集を始める前に必ず `kobo_guide`（型を渡す）を呼んで、その型のルールと納品前チェックを読む。テロップを作る前に `kobo_read styles/telop-quality.md`。
 - 直し・指摘・好みを言われたら、その場で `kobo_feedback` に記録する（同じことを二度言われないため）。既にあるルールに当たったら、なぜ守れなかったかを報告する。
 
-## スキル（`.claude/skills/`。Claude が場面に合わせて読む。使う人は `/名前` でも呼べる）
+## スキル（Claude が場面に合わせて読む。使う人は `/名前`、プラグインなら `/reel-kobo:名前` でも呼べる）
 | スキル | いつ |
 |---|---|
 | `/reel-setup` | 初めて使う・うまく動かない |
@@ -19,7 +19,7 @@
 | `/reel-feedback` | 直しを受けた・版を上げる・指摘をルールに育てる |
 | `/reel-deliver` | 書き出しの規定・納品前セルフチェック・報告 |
 
-納品前の見直しは、作った本人の目を通さない `reel-checker`（`.claude/agents/`）に任せてよい。
+納品前の見直しは、作った本人の目を通さないサブエージェント `reel-checker` に任せてよい。
 
 ## フォルダ
 ```
@@ -52,6 +52,6 @@
 
 ## 道具のメモ
 - リール工房の CLI: `npx reel-kobo <コマンド>`（または `node <reel-kobo のフォルダ>/bin/reel-kobo.js`）。`doctor`・`setup`・`start`・`build`・`precheck`・`render`・`editor`・`reference`・`compare`・`telop`・`styles`・`guide`。
-- 確認画面（ブラウザで計画を開いてテロップを直す）は `kobo_editor`。Claude デスクトップでは `.claude/launch.json` の `reel-editor` を内蔵ブラウザで開ける。
+- 確認画面（ブラウザで計画を開いてテロップを直す）は `kobo_editor`。返ってきた URL をブラウザ（Claude デスクトップなら内蔵ブラウザ）で開く。
 - 自分の指摘・ルール・テロップの形・設定は `~/.reel-kobo/`（このパソコンの中だけ）。皆に効くルールは `kobo_share` で書き出して、リール工房の管理者に送る。
 - 学校・ブランドの色で言葉を塗るときは、`~/.reel-kobo/config.json` の `word_colors` にタグを足す（例 `{"word_colors": {"a": {"fill": "#3B1E8F", "edge": "#FFFFFF"}}}` → テロップに `<a>A大学</a>`）。

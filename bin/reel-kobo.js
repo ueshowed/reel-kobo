@@ -189,7 +189,7 @@ switch (cmd) {
   case 'setup': {
     const f = flags(args); const S = await import('../src/setup.js');
     const only = f.only ? String(f.only).split(',') : null;
-    const r = await S.setupAll(out, only ? { fonts: only.includes('fonts'), sfx: only.includes('sfx'), whisper: only.includes('whisper') } : {});
+    const r = await S.setupAll(out, only ? { ffmpeg: only.includes('ffmpeg'), fonts: only.includes('fonts'), sfx: only.includes('sfx'), whisper: only.includes('whisper') } : {});
     out('\n' + S.doctorText(r.doctor)); process.exitCode = r.failed.length ? 1 : 0; break;
   }
   case 'sfx': {
@@ -221,7 +221,7 @@ switch (cmd) {
     out(`reel-kobo — 大学メディアの縦型リールを AI と作る道具箱
 
   reel-kobo init <フォルダ> [--setup]  作業フォルダを作る（.claude のスキル・設定、CLAUDE.md、.mcp.json）
-  reel-kobo setup [--only fonts,sfx,whisper]  フォント・効果音・文字起こしをまとめて入れる
+  reel-kobo setup [--only ffmpeg,fonts,sfx,whisper]  フォント・効果音・文字起こしをまとめて入れる
   reel-kobo doctor            準備の確認
   reel-kobo sfx [名前…]       効果音ラボの音を足す（名前なしで標準の一覧）
   reel-kobo mcp               MCP サーバー

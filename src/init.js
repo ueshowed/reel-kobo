@@ -1,5 +1,5 @@
 // `reel-kobo init <folder>`: a work folder that Claude Code understands from the first message.
-// Copies workspace/ (CLAUDE.md, .claude/skills, .claude/agents) and writes .mcp.json, .claude/settings.json and
+// Copies workspace/CLAUDE.md, skills/ -> .claude/skills and agents/ -> .claude/agents (the same files the plugin ships) and writes .mcp.json, .claude/settings.json and
 // .claude/launch.json pointing at this install of reel-kobo. Existing files are kept (merged for the JSON ones).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,6 +33,9 @@ export function initWorkspace(dir, { force = false } = {}) {
   const root = path.resolve(dir); fs.mkdirSync(root, { recursive: true });
   const log = [];
   copyTree(TEMPLATE, root, log, force);
+  for (const [from, to] of [['skills', ['.claude', 'skills']], ['agents', ['.claude', 'agents']]]) {
+    const d = path.join(root, ...to); fs.mkdirSync(d, { recursive: true }); copyTree(path.join(PKG_DIR, from), d, log, force);
+  }
   const bin = path.join(PKG_DIR, 'bin', 'reel-kobo.js').replace(/\\/g, '/');
   const node = process.execPath.replace(/\\/g, '/');   // full path: the Claude desktop app may not see node on PATH
 

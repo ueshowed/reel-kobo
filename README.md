@@ -18,25 +18,38 @@
 
 > 第 1〜3 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ、参考の読み取りと比較、構成メモからの計画、確認画面）がそろいました。残りは `設計.md` の「まだ」。
 
-## 入れ方（受け取った人向け）
+## 入れ方（受け取った人向け）— Claude Code のプラグイン
 
-Windows か Mac で、Node.js 20 以上（https://nodejs.org/ の LTS）と Git、Claude Code（Claude デスクトップの Code タブでも可）を用意します。
-リポジトリは非公開なので、管理者に GitHub のアカウントを招待してもらってから、ターミナルで次の 4 つを順に打ちます。
+リール工房は Claude Code のプラグインです。入れると、スキル 7 個・チェック用エージェント・MCP サーバー・起動時の準備が、あなたの Claude Code（`~/.claude`）に入り、どのフォルダでも使えます。
 
+**1. 用意するもの（最初の 1 回）**: Windows か Mac、Node.js 20 以上（https://nodejs.org/ の LTS）、Git、Claude Code（Claude デスクトップの Code タブでも可）。
+リポジトリは非公開なので、管理者に GitHub のアカウントを招待してもらい、ターミナルで GitHub にログインしておきます（GitHub CLI: `gh auth login` → `gh auth setup-git`）。SSH の鍵を GitHub に登録していない人は、環境変数 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` も設定します。
+
+**2. 入れる**: Claude Code のチャットで
+
+```
+/plugin install reel-kobo --marketplace ueshowed/reel-kobo
+```
+
+（古い Claude Code では `/plugin marketplace add ueshowed/reel-kobo` → `/plugin install reel-kobo@reel-kobo`。Claude デスクトップは入力欄の「+」→ プラグイン → プラグインを管理 からも。）
+
+**3. 開き直して「準備して」と送る**: 起動のたびにプラグインが部品と ffmpeg を確かめ、足りないものを Claude に伝えます。Claude が `kobo_setup` で、テロップのフォント・効果音（効果音ラボの標準 33 個を、このパソコンで効果音ラボから取ってくる）・文字起こし（whisper.cpp とモデル約 830MB。Mac は Homebrew が要る）を入れます（回線によって 5〜20 分）。
+
+**4. 使う**: 素材の URL を貼って「インタビューのリールを作って」のように頼むだけです。スキルは `/reel-kobo:reel-start` のようにも呼べます。
+
+- 更新: `/plugin` → マーケットプレイス → reel-kobo → 更新（自動更新をオンにもできます）。あなたの指摘・ルール・形・設定は `~/.reel-kobo/` にあり、更新しても消えません。
+- 準備の確認: Claude に「リール工房の準備を確かめて」（`kobo_doctor`）。
+
+### プラグインを使わない入れ方（作業フォルダの .claude に入れる）
 ```
 git clone https://github.com/ueshowed/reel-kobo.git
 cd reel-kobo
 npm install
 node bin/reel-kobo.js init <作業フォルダ> --setup
 ```
+`init` が作業フォルダに `.claude/skills`・`.claude/agents`・`.claude/settings.json`・`CLAUDE.md`・`.mcp.json` を入れます（今あるものは残して足す）。
 
-- `init` が作業フォルダに **`.claude/`（スキル 7 個・チェック用エージェント・設定）、`CLAUDE.md`（進め方と品質の決まり）、`.mcp.json`（リール工房の MCP）** を入れます。今ある CLAUDE.md や .mcp.json は残して足します。
-- `--setup` でテロップのフォント・効果音（効果音ラボの標準 33 個を、このパソコンで効果音ラボから取ってくる）・文字起こし（whisper.cpp とモデル約 830MB。Mac は Homebrew が要る）も入れます（回線によって 5〜20 分）。あとからでも `node bin/reel-kobo.js setup` か、Claude に「準備して」と頼めば入ります。
-- 作業フォルダを Claude Code で開き、「使い方を教えて」と送ります。最初に MCP サーバー（reel-kobo）を使ってよいか聞かれたら許可します。
-- 準備の確認は `node bin/reel-kobo.js doctor`（Claude からは `kobo_doctor`）。
-- 更新は reel-kobo のフォルダで `git pull` → `npm install` → `node bin/reel-kobo.js init <作業フォルダ>`（スキルが新しくなる。自分で書き換えたファイルは残る）。
-
-### スキル（作業フォルダの `.claude/skills/`）
+### スキル
 | スキル | いつ |
 |---|---|
 | `/reel-setup` | 初めて使う・うまく動かない（kobo_doctor → kobo_setup） |
@@ -47,7 +60,7 @@ node bin/reel-kobo.js init <作業フォルダ> --setup
 | `/reel-feedback` | 直しを受けた（記録 → 版を上げて直す → ルールに育てる） |
 | `/reel-deliver` | 書き出しの規定・納品前セルフチェック・報告 |
 
-サブエージェント `reel-checker` は、書き出した動画を作った人とは別の目で納品前チェックします。
+サブエージェント `reel-checker`（プラグインでは `reel-kobo:reel-checker`）は、書き出した動画を作った人とは別の目で納品前チェックします。
 
 ### ほかの AI から（MCP だけ使う）
 Claude デスクトップ・Cursor など MCP に対応した AI は、設定の `mcpServers` に `{ "reel-kobo": { "command": "node", "args": ["<reel-kobo のフォルダ>/bin/reel-kobo.js", "mcp"] } }` を書きます（スキルと CLAUDE.md は Claude Code 用。ほかの AI でも MCP の説明と kobo_guide で同じルールが読めます）。

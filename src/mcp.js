@@ -417,15 +417,15 @@ export async function startMcp() {
 
   server.registerTool('kobo_setup', {
     title: '初期設定（まとめて入れる）',
-    description: '足りないものをまとめて入れる: テロップのフォント（OFL・無料）、効果音（効果音ラボの標準 33 個を、このパソコンで効果音ラボから取ってきて wav にする）、文字起こし（whisper.cpp とモデル約 830MB。Mac は Homebrew）。入っているものは飛ばす。裏で動くので kobo_job で確かめる（回線によって 5〜20 分）。only で一部だけ。sfx_names で効果音ラボの好きな音を足せる（ファイル名 decision5 か日本語の名前）。',
+    description: '足りないものをまとめて入れる: ffmpeg（書き出し）、テロップのフォント（OFL・無料）、効果音（効果音ラボの標準 33 個を、このパソコンで効果音ラボから取ってきて wav にする）、文字起こし（whisper.cpp とモデル約 830MB。Mac は Homebrew）。入っているものは飛ばす。裏で動くので kobo_job で確かめる（回線によって 5〜20 分）。only で一部だけ。sfx_names で効果音ラボの好きな音を足せる（ファイル名 decision5 か日本語の名前）。',
     inputSchema: {
-      only: z.array(z.enum(['fonts', 'sfx', 'whisper'])).optional().describe('一部だけ入れる'),
+      only: z.array(z.enum(['ffmpeg', 'fonts', 'sfx', 'whisper'])).optional().describe('一部だけ入れる'),
       sfx_names: z.array(z.string()).optional().describe('効果音ラボの音を名前で足す（例: decision5、ビシッとツッコミ2）')
     }
   }, async ({ only, sfx_names }) => {
     const S = await import('./setup.js');
     const id = startJob('s', (log) => sfx_names && sfx_names.length ? S.setupSfx(log, { names: sfx_names }) :
-      S.setupAll(log, only ? { fonts: only.includes('fonts'), sfx: only.includes('sfx'), whisper: only.includes('whisper') } : {}),
+      S.setupAll(log, only ? { ffmpeg: only.includes('ffmpeg'), fonts: only.includes('fonts'), sfx: only.includes('sfx'), whisper: only.includes('whisper') } : {}),
       (r, job) => { job.log.push(S.doctorText()); return r; });
     return text(`初期設定を始めました: ${id}。kobo_job で進み具合を確かめる。`);
   });

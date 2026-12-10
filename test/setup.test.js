@@ -40,8 +40,7 @@ test('init: CLAUDE.md, skills, agent, .mcp.json and settings; an existing CLAUDE
 test('skills only name MCP tools that exist', () => {
   const mcp = fs.readFileSync(path.join(PKG, 'src', 'mcp.js'), 'utf8');
   const have = new Set([...mcp.matchAll(/registerTool\('(kobo_[a-z_]+)'/g)].map(m => m[1]));
-  const dir = path.join(PKG, 'workspace', '.claude');
-  const files = [...fs.readdirSync(path.join(dir, 'skills')).map(s => path.join(dir, 'skills', s, 'SKILL.md')), path.join(dir, 'agents', 'reel-checker.md'), path.join(PKG, 'workspace', 'CLAUDE.md')];
+  const files = [...fs.readdirSync(path.join(PKG, 'skills')).map(s => path.join(PKG, 'skills', s, 'SKILL.md')), path.join(PKG, 'agents', 'reel-checker.md'), path.join(PKG, 'workspace', 'CLAUDE.md')];
   for (const f of files) for (const m of fs.readFileSync(f, 'utf8').replace(/mcp__reel-kobo__/g, '').matchAll(/\bkobo_[a-z_]+/g)) assert.ok(have.has(m[0]), `${path.basename(path.dirname(f))}: ${m[0]}`);
 });
 
@@ -71,4 +70,18 @@ test('mp3 -> lab wav: tail cut, peak -3 dBFS, optional length cap', () => {
   assert.ok(dur(wav) < 0.7, 'tail cut: ' + dur(wav));
   const cap = path.join(dir, 'cap.wav'); S.toLabWav(mp3, cap, { maxS: 0.2 });
   assert.ok(Math.abs(dur(cap) - 0.2) < 0.03);
+});
+
+test('plugin: manifest, marketplace, MCP and hook files; the hook prints valid additionalContext', () => {
+  const j = (f) => JSON.parse(fs.readFileSync(path.join(PKG, f), 'utf8'));
+  assert.equal(j('.claude-plugin/plugin.json').name, 'reel-kobo');
+  const mk = j('.claude-plugin/marketplace.json'); assert.equal(mk.plugins[0].name, 'reel-kobo'); assert.match(mk.plugins[0].source, /^\.\//); assert.ok(mk.owner.name);
+  assert.deepEqual(j('.mcp.json').mcpServers['reel-kobo'].args, ['${CLAUDE_PLUGIN_ROOT}/bin/reel-kobo.js', 'mcp']);
+  assert.match(j('hooks/hooks.json').hooks.SessionStart[0].hooks[0].command, /session-start\.mjs/);
+  const r = spawnSync(process.execPath, [path.join(PKG, 'scripts', 'session-start.mjs')], { encoding: 'utf8', env: { ...process.env, REEL_KOBO_HOME: home, REEL_KOBO_SKIP_INSTALL: '1' } });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, 'SessionStart');
+  assert.match(out.additionalContext, /kobo_guide/); assert.match(out.additionalContext, /足りないもの/);
+  assert.ok(out.additionalContext.length < 10000);
 });

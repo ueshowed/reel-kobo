@@ -1,0 +1,12 @@
+{
+  "name": "reel-kobo",
+  "owner": { "name": "リール工房" },
+  "description": "リール工房（縦型リールの編集の道具一式）",
+  "plugins": [
+    {
+      "name": "reel-kobo",
+      "source": "./",
+      "description": "大学メディアの縦型リールを Claude Code で作る。スキル・エージェント・MCP・初期設定の自動化。"
+    }
+  ]
+}
