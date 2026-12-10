@@ -34,7 +34,7 @@ export async function renderTelops(spec, { force = false } = {}) {
 export async function makeTelop({ text, style, outDir, f0, f1, x = 0.5, y = 0.55, anim, layer = 'sub', styles: extra }) {
   const styles = { ...loadStyles(), ...Object.fromEntries(Object.entries(extra || {}).map(([k, v]) => [k, expand(v)])) };
   const st = styles[style]; if (!st) throw new Error('スタイルがありません: ' + style + '（' + Object.keys(styles).join(', ') + '）');
-  const h = crypto.createHash('md5').update(`${style}|${text}|${JSON.stringify(st)}`).digest('hex').slice(0, 12);
+  const h = crypto.createHash('md5').update(`${style}|${text}|${JSON.stringify(st)}` + (/<[a-z]+>/.test(String(text)) ? '|colortags2' : '')).digest('hex').slice(0, 12);   // 2026-12-05: outline/box learnt color tags; tagged telops drawn before that showed the tags as letters
   fs.mkdirSync(outDir, { recursive: true });
   const png = path.join(outDir, `${style}_${h}.png`);
   const [r] = await renderTelops({ scale: 2, styles: { [style]: st }, items: [{ out: png, style, text }] });

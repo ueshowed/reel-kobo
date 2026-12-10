@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// reel-kobo CLI.  reel-kobo mcp | guide [type] | rules [query] | feedback "text" | learn | where
+// reel-kobo CLI.  reel-kobo setup | doctor | mcp | guide [type] | rules [query] | feedback "text" | learn | where | sfx [name]
 import * as K from '../src/knowledge.js';
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -16,9 +16,9 @@ function flags(a) {
 switch (cmd) {
   case 'render': {
     const f = flags(args);
-    if (!f._[0]) { out('使い方: reel-kobo render <計画.json> [--out 出力.mp4] [--from 0 --to 90] [--proxy] [--width 1080 --height 1920] [--encoder x264|qsv|videotoolbox] [--preset medium] [--crf 14]'); break; }
+    if (!f._[0]) { out('使い方: reel-kobo render <計画.json> [--out 出力.mp4] [--from 0 --to 90] [--proxy] [--width 1080 --height 1920] [--encoder x264|qsv|videotoolbox] [--preset medium] [--crf 14] [--keep-cache]（書き出しの後、古い版だけが使っていた中間ファイルを消す。--keep-cache で残す）'); break; }
     const { renderPlan } = await import('../src/render.js');
-    const r = await renderPlan(f._[0], { out: f.out, from: f.from, to: f.to, proxy: !!f.proxy, encoder: f.encoder, preset: f.preset, crf: f.crf, mbps: f.mbps, root: f.root, width: f.width, height: f.height, onProgress: out });
+    const r = await renderPlan(f._[0], { out: f.out, from: f.from, to: f.to, proxy: !!f.proxy, encoder: f.encoder, preset: f.preset, crf: f.crf, mbps: f.mbps, root: f.root, width: f.width, height: f.height, keepCache: !!f['keep-cache'], onProgress: out });
     out('OUT ' + r.out); process.exitCode = r.warnings.some(w => w.startsWith('フレーム数')) ? 1 : 0;
     break;
   }
@@ -156,14 +156,79 @@ switch (cmd) {
     }
     break;
   }
+  case 'get': {
+    // reel-kobo get <URL> <保存先フォルダ> [--name 名前] [--list] [--skip-existing]
+    const f = flags(args);
+    if (!f._[0] || !f._[1] || f.help) { out('使い方: reel-kobo get <URL> <保存先フォルダ> [--name 保存名] [--list] [--skip-existing]\n  Google ドライブ（ファイル・フォルダ）、Dropbox（ファイル・フォルダは zip を展開）、直接の URL を落とす。\n  --list はドライブのフォルダの中身を見るだけ。--skip-existing は落とし済みを飛ばす（途中で止まったときのやり直しに）。'); break; }
+    const { getMaterial } = await import('../src/get.js');
+    const r = await getMaterial(String(f._[0]), String(f._[1]), { name: f.name ? String(f.name) : undefined, listOnly: !!f.list, skipExisting: !!f['skip-existing'], onProgress: out });
+    if (f.list) for (const e of r.listed) out(`  ${e.path}${e.skipped ? '（Google ドキュメント類は落とせない）' : ''}`);
+    else out(`OUT ${r.files.length} 個${r.skipped.length ? `（飛ばした ${r.skipped.length} 個）` : ''}`);
+    break;
+  }
+  case 'start': {
+    // reel-kobo start <案件名> --material <URL> [--material <URL2>] [--reference <URL>] [--root 作業フォルダ] [--no-whisper] [--prompt "固有名詞"]
+    const f = flags(args);
+    const many = (k) => args.flatMap((a, i) => a === k && args[i + 1] && !args[i + 1].startsWith('--') ? [args[i + 1]] : []);
+    if (!f._[0] || f.help) { out('使い方: reel-kobo start <案件名> --material <素材の URL> [--material <2 本目>] [--reference <参考の URL>] [--root 作業フォルダ] [--no-whisper] [--prompt "固有名詞, 地名"]\n  <作業フォルダ>/<案件名>/ に 素材/01・02…、リファレンス、plans、出力 を作り、ダウンロード → 全動画の分析（長さ・解像度・カット表・コマの一覧）→ 文字起こし → _kickoff.md まで 1 回で。\n  同じコマンドをもう一度打つと、途中から続きをやる（落とし済み・分析済みは飛ばす）。URL の代わりに手元のファイルやフォルダのパスも渡せる。'); break; }
+    const { startProject } = await import('../src/start.js');
+    const r = await startProject({ root: f.root ? String(f.root) : process.cwd(), name: String(f._[0]), materials: many('--material'), references: many('--reference'), transcribe: !f['no-whisper'], prompt: f.prompt ? String(f.prompt) : undefined, onProgress: out });
+    out(`\nOUT ${r.kickoff}（${r.seconds} 秒）`); for (const s of [...r.failed, ...r.notes]) out('  ! ' + s);
+    process.exitCode = r.failed.length ? 1 : 0;
+    break;
+  }
+  case 'init': {
+    const f = flags(args);
+    if (!f._[0]) { out('使い方: reel-kobo init <作業フォルダ> [--setup]（.claude のスキル・設定、CLAUDE.md、.mcp.json の入った作業フォルダを作る。--setup でフォント・効果音・文字起こしも入れる）'); break; }
+    const { initWorkspace } = await import('../src/init.js');
+    const r = initWorkspace(f._[0], { force: !!f.force }); for (const l of r.log) out(l);
+    if (f.setup) { const S = await import('../src/setup.js'); const x = await S.setupAll(out); out('\n' + S.doctorText(x.doctor)); }
+    out(`\nできました: ${r.dir}\nこのフォルダを Claude Code で開き、「使い方を教えて」と送ってください。`); break;
+  }
+  case 'doctor': { const { doctorText } = await import('../src/setup.js'); out(doctorText()); break; }
+  case 'setup': {
+    const f = flags(args); const S = await import('../src/setup.js');
+    const only = f.only ? String(f.only).split(',') : null;
+    const r = await S.setupAll(out, only ? { ffmpeg: only.includes('ffmpeg'), fonts: only.includes('fonts'), sfx: only.includes('sfx'), whisper: only.includes('whisper') } : {});
+    out('\n' + S.doctorText(r.doctor)); process.exitCode = r.failed.length ? 1 : 0; break;
+  }
+  case 'sfx': {
+    const S = await import('../src/setup.js');
+    if (!args.length) { out('使い方: reel-kobo sfx <効果音ラボの名前…>（例: decision5 「ビシッとツッコミ2」）。標準の 33 個は reel-kobo setup で入る。'); for (const s of S.standardSfx()) out(`  ${s.name.padEnd(18)} ${s.label}（${s.use}）`); break; }
+    await S.setupSfx(out, { names: args }); break;
+  }
   case 'where': out(`knowledge: ${K.BASE_DIR}\nyour rules and feedback: ${K.homeDir()}`); break;
+  case 'clean': {
+    // reel-kobo clean --delivered <mp4> [<mp4> ...] [--dry]   the cache of delivered videos
+    // reel-kobo clean <フォルダ> [--days 14] [--all] [--dry]      every _render/kobo below the folder: unused for N days (--all: everything)
+    const f = flags(args);
+    const C = await import('../src/cache.js');
+    const dry = !!f.dry; let total = 0;
+    if (f.delivered) {
+      for (const mp4 of [f.delivered, ...f._].filter(x => typeof x === 'string')) {
+        const r = C.cleanDelivered(mp4, { dry }); total += r.bytes;
+        out(r.found ? `${dry ? '(試し) ' : ''}${r.stem}: ${r.removed} 個 ${C.gb(r.bytes)}  ${r.rc}` : `記録なし: ${mp4}（${r.note}）`);
+        for (const e of r.failed) out('  ! ' + e);
+      }
+    } else if (f._[0]) {
+      const days = f.all ? 0.000001 : (f.days ?? C.cacheDays());
+      for (const rc of C.findCaches(f._[0])) { const r = C.pruneStale(rc, days, { dry }); total += r.bytes; if (r.removed) out(`${dry ? '(試し) ' : ''}${C.gb(r.bytes).padStart(10)}  ${rc}`); for (const e of r.failed) out('  ! ' + e); }
+    } else { out('使い方: reel-kobo clean --delivered <納品した mp4> [--dry]  /  reel-kobo clean <フォルダ> [--days 14] [--all] [--dry]（書き出しの中間ファイル _render/kobo を消す。消しても次の書き出しで作り直されるだけ）'); break; }
+    out(`${dry ? '消せる' : '消した'}合計: ${C.gb(total)}`);
+    break;
+  }
   default:
     out(`reel-kobo — 大学メディアの縦型リールを AI と作る道具箱
 
-  reel-kobo mcp               MCP サーバー（Claude Code: claude mcp add reel-kobo -- npx -y reel-kobo mcp）
-  reel-kobo guide [型]        作業の前に読むガイド（interview / camera-pass / utsurundesu / reference / ai-video / pv / app-intro）
+  reel-kobo init <フォルダ> [--setup]  作業フォルダを作る（.claude のスキル・設定、CLAUDE.md、.mcp.json）
+  reel-kobo setup [--only ffmpeg,fonts,sfx,whisper]  フォント・効果音・文字起こしをまとめて入れる
+  reel-kobo doctor            準備の確認
+  reel-kobo sfx [名前…]       効果音ラボの音を足す（名前なしで標準の一覧）
+  reel-kobo mcp               MCP サーバー
+  reel-kobo guide [型]        作業の前に読むガイド（interview / camera-pass / utsurundesu / reference / ai-video / pv / app-intro / gourmet / debate / talk）
   reel-kobo rules [言葉]      ルールを探す
   reel-kobo feedback "指摘"   指摘を記録
   reel-kobo learn             まだルールにしていない指摘
-  reel-kobo where             ファイルの場所`);
+  reel-kobo where             ファイルの場所
+  reel-kobo clean --delivered <mp4>   納品した動画の書き出しの中間ファイルを消す（<フォルダ> [--days N|--all] で溜まった分も）`);
 }

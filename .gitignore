@@ -2,4 +2,6 @@ node_modules/
 .env
 *.log
 .reel-kobo/
-.claude/
+/.claude/
+*.bak_*
+_tmp_*

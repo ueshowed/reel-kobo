@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "reel-kobo": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/reel-kobo.js", "mcp"]
+    }
+  }
+}

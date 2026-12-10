@@ -211,8 +211,23 @@ export async function precheck(planPath, { video, type, project, onProgress } = 
     let A; try { A = await sourceAudio(file); } catch { continue; }
     const prev = S[j - 1], next = S[j + 1];
     const sameFile = (o) => o && (o.voice || o.video) === file;
-    const contHead = sameFile(prev) && Math.abs(prev.b - s.a) < 0.03;
-    const contTail = sameFile(next) && Math.abs(next.a - s.b) < 0.03;
+    // a different wav that is a cut-out of the same recording (a premixed 4-person voice, say) still goes straight on:
+    // the sound on both sides of the join is the same sound (envelope corr >= 0.97, level within 1.5 dB, 0.3 s each way)
+    const sameSound = async (o, oSec, mineSec, before) => {
+      const f2 = o && !o.mute && o.speed === 1 && (o.voice || o.video); if (!f2 || f2 === file || !fs.existsSync(f2)) return false;
+      let B; try { B = await sourceAudio(f2); } catch { return false; }
+      const W = 30, i1 = Math.round(mineSec * 100), i2 = Math.round(oSec * 100);
+      const x1 = before ? i1 - W : i1, x2 = before ? i2 - W : i2;
+      if (x1 < 0 || x2 < 0 || x1 + W > A.v.length || x2 + W > B.v.length) return false;
+      let m1 = 0, m2 = 0; for (let k = 0; k < W; k++) { m1 += A.v[x1 + k]; m2 += B.v[x2 + k]; } m1 /= W; m2 /= W;
+      if (Math.abs(m1 - m2) > 1.5) return false;
+      let sab = 0, saa = 0, sbb = 0; for (let k = 0; k < W; k++) { const p = A.v[x1 + k] - m1, q = B.v[x2 + k] - m2; sab += p * q; saa += p * p; sbb += q * q; }
+      if (saa < 1 || sbb < 1) return Math.abs(m1 - m2) < 0.5;
+      return sab / Math.sqrt(saa * sbb) >= 0.97;
+    };
+    // head: the other file's sound just before its out = this file's sound just before this in
+    const contHead = (sameFile(prev) && Math.abs(prev.b - s.a) < 0.03) || (prev && await sameSound(prev, prev.b, s.a, true));
+    const contTail = (sameFile(next) && Math.abs(next.a - s.b) < 0.03) || (next && await sameSound(next, next.a, s.b, false));
     const ia = Math.round(s.a * 100), ib = Math.round(s.b * 100);
     // only where this shot's voice is really heard (a premixed voice track: muted / ducked parts are skipped)
     const heardHead = out ? out.loudAt(s.f0 / fps, s.f0 / fps + 0.08) : true;
@@ -418,6 +433,53 @@ export async function precheck(planPath, { video, type, project, onProgress } = 
     const gapQuiet = s.a - p.b > 0.12;
     if (talking && !gapQuiet) add('WARN', 'picture', s.f0 / fps, `一続きの発言の途中で寄りから引きに戻る（${p.framing} x${scaleOf(p)} → ${s.framing} x${scaleOf(s)}）。話の区切りでだけ変える`);
   }
+  // 2026-12-07 (user: 「必ず全員、個人で写ってる時はこれ付けて欲しい」): when the video uses name tags, every 1-person shot
+  // (framing scale >= 1.5) has one over the whole shot, not only the first appearance
+  const tagImgs = (plan.images || []).filter(im => /(^|[\\/])tag_[^\\/]*\.png$/i.test(String(im.path || '')));
+  if (tagImgs.length) {
+    const solo = S.filter(s => !s.mute && scaleOf(s) >= 1.5);
+    const bare = solo.filter(s => !tagImgs.some(im => im.f0 <= s.f0 + 1 && im.f1 >= s.f0 + s.n - 1));
+    if (bare.length) add('NG', 'picture', bare[0].f0 / fps, `1 人の画に名札が無い ${bare.length} カット（${bare.slice(0, 8).map(s => `${(s.f0 / fps).toFixed(2)}s ${s.framing}`).join(', ')}${bare.length > 8 ? ' …' : ''}）。個人で映る所は全部その人の名札を付ける`);
+    else add('OK', 'picture', null, `1 人の画 ${solo.length} カットすべてに名札`);
+  }
+
+  // ================= telop looks (2026-12-04: the team judged every emphasized telop of 4 delivered videos, cropped at full size)
+  // Gothic gradient fills with a white edge were "bad" in real videos every time (hot 6/6, blue 4/4, blueg, ice, dusk; hotg 1 bad 3 so-so),
+  // while the mincho fills and glows were "good" (br 6/6, brb, brbt 3/3, aka 2/2, hbg/hbm). mono 2 bad 1 so-so, np 1 bad.
+  log('precheck: telop looks');
+  const RETIRED = {
+    hot: '普通の字幕か br・akag', hotg: '普通の字幕か br・akag', blue: '普通の字幕か br', blueg: '普通の字幕か br',
+    ice: '普通の字幕', dusk: '普通の字幕', mono: '普通の字幕', monog: '普通の字幕', np: 'fa（怖い・灰に沈む）', kiaka: '定義にある形', hbr: 'hbm（白金）', hbc: 'hbm（白金）', hbs: 'hbm（白金）',
+    fb: 'fd（怖い・紫→黒）', nb: 'zanm か brbt', redg: '普通の字幕（強いツッコミの形は壁打ちで決め直す）', redg_p: '普通の字幕（強いツッコミの形は壁打ちで決め直す）',
+  };
+  const looks = new Map();
+  for (const im of plan.images || []) {
+    if (im.layer === 'insert') continue;
+    const file = path.basename(im.path || ''); if (!file || file.includes('__')) continue;
+    const key = im.style || file.replace(/\.png$/i, '').replace(/_[0-9a-f]{6,}$/i, '');
+    const t = (im.text || '').replace(/<[^>]+>/g, '');
+    const k0 = key.replace(/_(s|big)$/, '');
+    if (!looks.has(file)) looks.set(file, { key, k0, f0: im.f0, text: t });
+  }
+  const shown = (x) => (x.text ? '「' + x.text.replace(/\n/g, ' ') + '」' : '');
+  const len = (x) => x.text.replace(/\s/g, '').length;
+  for (const x of looks.values()) {
+    if (RETIRED[x.k0]) add('NG', 'telop', x.f0 / fps, `使わない形 ${x.key}${shown(x)}（実物の判定でダメ。代わりに ${RETIRED[x.k0]}）`);
+    else if (x.k0 === 'pinkt' && (len(x) > 10 || x.text.includes('\n'))) add('WARN', 'telop', x.f0 / fps, `pinkt が長い ${shown(x)}（実物では 2 行・長い文で「微妙」「ダメ」。1 行 10 字までの一言に。長いなら普通の字幕）`);
+    else if (/^(fa|fb|fd)$/.test(x.k0) && len(x) > 10) add('WARN', 'telop', x.f0 / fps, `怖い形 ${x.key} が長い ${shown(x)}（良いのは「怖い」のような一言。文は普通の字幕にして一言だけを怖い形に）`);
+  }
+  // 2026-12-05 第 11 弾: fa は「微妙・あんまり多用しない」→ 1 本に 1 枚まで
+  const faList = [...looks.values()].filter(x => x.k0 === 'fa');
+  if (faList.length > 1) add('WARN', 'telop', faList[1].f0 / fps, `怖い・灰に沈む（fa）が ${faList.length} 枚（実物で「微妙・あんまり多用しない」。1 本に 1 枚まで。ほかは fd か普通の字幕）`);
+  const ctaBig = [...looks.values()].find(x => x.k0 === 'cta_big');
+  const ctaSmall = [...looks.values()].filter(x => x.k0 === 'jck_cta');
+  if (ctaBig && ctaSmall.length) add('WARN', 'telop', ctaSmall[0].f0 / fps, `締めの問いかけ（cta_big）の後に小さい「コメント欄で〜」（jck_cta）を足している（実物で「ダメ」「微妙」。問いかけ 1 枚で終える）`);
+  // 2026-12-07: a telop pinned with frame: kept its old frame after a cut earlier in the video got shorter -> shown for 1 frame (caught by the reviewer, not by us)
+  for (const t of telops) {
+    const n = t.f1 - t.f0;
+    if (n < 6) add('NG', 'telop', t.f0 / fps, `テロップが ${n} フレームしか出ない${t.text ? '「' + t.text.replace(/<[^>]+>/g, '').replace(/\n/g, ' ') + '」' : ' ' + path.basename(t.base)}（frame: で固定した秒が、前のカットを詰めた後も古いまま？ 付け直す）`);
+  }
+  if (![...items].some(x => x.area === 'telop')) add('OK', 'telop', null, `テロップの形 ${looks.size} 枚に、実物の判定でダメになった形なし`);
 
   // ================= open feedback for this project
   const proj = path.basename(project);
@@ -432,7 +494,7 @@ export async function precheck(planPath, { video, type, project, onProgress } = 
 
   // ================= report
   const counts = { NG: 0, WARN: 0, INFO: 0, TODO: 0 }; for (const x of items) if (counts[x.level] != null) counts[x.level]++;
-  const AREA = { voice: '声の切れ目', words: 'フィラー・言い直し', bgm: 'BGM', sfx: '効果音', picture: '画（寄り・引き）', feedback: '前回の指摘（直したか確かめる）' };
+  const AREA = { voice: '声の切れ目', words: 'フィラー・言い直し', bgm: 'BGM', sfx: '効果音', picture: '画（寄り・引き）', telop: 'テロップの形', feedback: '前回の指摘（直したか確かめる）' };
   const lines = [`先回りチェック  ${name}  ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, `計画: ${S.length} カット ${F} フレーム (${T.toFixed(2)} 秒)、声の切れ目 ${edges} か所、効果音 ${ss.length}、テロップ ${telops.length}、文字起こし: ${wordsFrom || 'なし'}${type ? '、型: ' + type : ''}`, ...(borrowed.length ? [`文字起こしの無い素材は、元の素材のものを音で合わせて使った: ${borrowed.join('、')}`] : []), `結果: NG ${counts.NG}、WARN ${counts.WARN}、INFO ${counts.INFO}、前回の指摘 ${counts.TODO}`, ''];
   for (const a of Object.keys(AREA)) {
     const xs = items.filter(x => x.area === a); if (!xs.length && a !== 'voice') continue;
@@ -453,12 +515,15 @@ function findLoop(env, i0, i1) {
   for (let t = i0 + W + 200; t + W <= i1; t += 50) {
     const B = z(Array.from(env.subarray(t, t + W)));
     if (Math.max(...env.subarray(t, t + W)) < -45) continue;   // silence matches silence
+    // 2026-12-06: a window with a silent stretch (BGM stopped on purpose, the song's silent lead-in) correlates with any other silence-to-music step at r > 0.99 -> compare only windows that are almost all music
+    const quiet = (a) => { let q = 0; for (let k = 0; k < W; k++) if (a[k] < -60) q++; return q > W * 0.1; };
+    if (quiet(env.subarray(t, t + W))) continue;
     for (let u = i0; u + W <= t - 100; u += 1) {
-      const A = env.subarray(u, u + W); let m = 0; for (let k = 0; k < W; k++) m += A[k]; m /= W; let s = 0; for (let k = 0; k < W; k++) s += (A[k] - m) ** 2; s = Math.sqrt(s) || 1;
+      const A = env.subarray(u, u + W); if (quiet(A)) continue; let m = 0; for (let k = 0; k < W; k++) m += A[k]; m /= W; let s = 0; for (let k = 0; k < W; k++) s += (A[k] - m) ** 2; s = Math.sqrt(s) || 1;
       let r = 0; for (let k = 0; k < W; k++) r += ((A[k] - m) / s) * B[k];
       if (r >= 0.995) {
         // walk back to where the copy starts
-        let at = t, from = u; while (at > i0 && from > i0 && Math.abs(env[at - 1] - env[from - 1]) < 0.8) { at--; from--; }
+        let at = t, from = u; while (at > i0 && from > i0 && Math.abs(env[at - 1] - env[from - 1]) < 0.8 && !(env[at - 1] < -60 && env[from - 1] < -60)) { at--; from--; }
         return { at: at / 100, from: from / 100, r };
       }
     }

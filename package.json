@@ -12,7 +12,8 @@
     "src/",
     "knowledge/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "workspace/"
   ],
   "scripts": {
     "build:rules": "node scripts/build-rules.js",
@@ -20,7 +21,7 @@
     "test": "node --test \"test/*.test.js\""
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=20"
   },
   "keywords": [
     "mcp",

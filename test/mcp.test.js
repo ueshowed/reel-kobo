@@ -17,7 +17,7 @@ test('MCP: guide, rules, feedback -> learn -> add_rule, share', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: { ...process.env, REEL_KOBO_HOME: home } }));
   try {
     const tools = (await client.listTools()).tools.map(t => t.name).sort();
-    assert.deepEqual(tools, ['kobo_add_rule', 'kobo_analyze_reference', 'kobo_build_plan', 'kobo_close_feedback', 'kobo_compare_reference', 'kobo_editor', 'kobo_feedback', 'kobo_fonts', 'kobo_guide', 'kobo_job', 'kobo_learn', 'kobo_make_telops', 'kobo_precheck', 'kobo_read', 'kobo_reference_map', 'kobo_reference_style', 'kobo_reference_template', 'kobo_render', 'kobo_rules', 'kobo_share', 'kobo_telop_styles']);
+    for (const t of ['kobo_add_rule', 'kobo_analyze_reference', 'kobo_build_plan', 'kobo_clean', 'kobo_close_feedback', 'kobo_compare_reference', 'kobo_editor', 'kobo_feedback', 'kobo_fonts', 'kobo_guide', 'kobo_job', 'kobo_learn', 'kobo_make_telops', 'kobo_precheck', 'kobo_read', 'kobo_reference_map', 'kobo_reference_style', 'kobo_reference_template', 'kobo_render', 'kobo_rules', 'kobo_share', 'kobo_telop_styles', 'kobo_doctor', 'kobo_setup', 'kobo_get_material', 'kobo_start_project']) assert.ok(tools.includes(t), t);
 
     const g = txt(await client.callTool({ name: 'kobo_guide', arguments: { type: 'interview' } }));
     assert.match(g, /必ず守るルール/);

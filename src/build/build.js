@@ -327,6 +327,8 @@ export async function buildPlan(sb, { planOut, onProgress } = {}) {
   const videos = {};
   for (const s of Object.values(S)) videos[s.video.replace(/\\/g, '/')] = { w: s.vi.w, h: s.vi.h, duration: r3(s.vi.dur) };
   const shots = pieces.map(p => ({ src_in: r3(p.a + S[p.src].lag), frames: p.n, framing: p.framing, ...(sb.cuts[p.cut].zoom ? { zoom: sb.cuts[p.cut].zoom } : {}), ...(sb.cuts[p.cut].grade ? { grade: sb.cuts[p.cut].grade } : {}), ...(sb.cuts[p.cut].gain ? { voice_gain: +sb.cuts[p.cut].gain } : {}), video: S[p.src].video.replace(/\\/g, '/'), voice: p.mute ? '' : (voiceOf[p.src] || ''), note: `${p.cut}: ${(p.a + S[p.src].lag).toFixed(2)}-${(p.b + S[p.src].lag).toFixed(2)} ${p.note}`.trim() }));
+  // 2026-12-05: a cut whose framing is not in sb.framings was silently rendered at x1 (a commented-out framing in gakubu v05)
+  { const known = new Set(Object.keys(sb.framings || {})); const miss = [...new Set(shots.map(x => x.framing).filter(f => f && !known.has(f)))]; if (miss.length) throw new Error('構図が framings にありません: ' + miss.join(', ')); }
   const plan = { fps, comment: `Built by reel-kobo from a storyboard (${new Date().toISOString().slice(0, 16)})`, framings: sb.framings, videos, voices, shots, styles: {}, texts: [], images, sfx };
   if (sb.grade) plan.grade = { filter: sb.grade };
   if (sb.bgm) {

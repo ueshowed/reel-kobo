@@ -1,282 +1,1306 @@
 [
-  { "id": "telop-001", "area": "telop", "types": ["all"], "level": "must",
+  {
+    "id": "telop-001",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "文言は発言どおり。言い換えない・注釈を足さない・発言にない言葉を字幕で補わない。",
     "why": "言い換えや注釈の追加を直された。補うときは本人の調子で（？）を添える程度。自動の文字起こしは下書き。",
-    "check": "visual", "params": {} },
-  { "id": "telop-002", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-002",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "句読点（、。）と「…」を使わない。「〜」は「ー」にする。",
     "why": "配布先の編集規定。",
-    "check": "auto", "params": { "forbidden_chars": ["、", "。", "…", "〜"], "replace": { "〜": "ー" } } },
-  { "id": "telop-003", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "forbidden_chars": [
+        "、",
+        "。",
+        "…",
+        "〜"
+      ],
+      "replace": {
+        "〜": "ー"
+      }
+    }
+  },
+  {
+    "id": "telop-003",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "1行16字以内・2行まで。",
     "why": "配布先の編集規定。長い文は意味のまとまりで2枚に分ける。",
-    "check": "auto", "params": { "max_chars_per_line": 16, "max_lines": 2 } },
-  { "id": "telop-004", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "max_chars_per_line": 16,
+      "max_lines": 2
+    }
+  },
+  {
+    "id": "telop-004",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "数字・英字は半角。全角英数字を使わない。",
     "why": "全角の数字は字間が空いて見える。",
-    "check": "auto", "params": { "forbid_fullwidth_alnum": true } },
-  { "id": "telop-005", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "forbid_fullwidth_alnum": true
+    }
+  },
+  {
+    "id": "telop-005",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "最上級・断定の言葉（最高・最強・No.1・世界一・絶対）を使わない。本人の発言をそのまま字幕にするときだけ残し、報告に書く。",
     "why": "配布先の編集規定。",
-    "check": "auto", "params": { "forbidden_words": ["最高", "最強", "No.1", "世界一", "絶対"] } },
-  { "id": "telop-006", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "forbidden_words": [
+        "最高",
+        "最強",
+        "No.1",
+        "世界一",
+        "絶対"
+      ]
+    }
+  },
+  {
+    "id": "telop-006",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "誤字は直す。構成案の表記でも直す。人名・団体名・数字・固有名詞は正式表記を確かめる。",
     "why": "構成案の誤字（越え→超え）や団体の表記ゆれをそのまま出して指摘された。",
-    "check": "visual", "params": {} },
-  { "id": "telop-007", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-007",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "改行は意味のまとまりで入れる。単語の途中や助詞だけの行を作らない。",
     "why": "不自然な改行は読みにくい。",
-    "check": "visual", "params": {} },
-  { "id": "telop-008", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-008",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "全部を字幕にしなくてよい。帯や挿絵が出ている所、うなずき・歌・締めの画は字幕なしでよい。",
     "why": "全部を文字にしなくていい、締めはテロップなしで、と言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-010", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-010",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "出だしは言葉の頭の5フレーム前。カットの頭なら同時。声の頭は音量で読む。",
     "why": "自動キャプションや文字起こしの時刻は0.1〜0.2秒遅れる。遅いと繰り返し指摘された。",
-    "check": "auto", "params": { "lead_frames": 5, "fps": 30, "cut_head_lead_frames": 0 } },
-  { "id": "telop-011", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "lead_frames": 5,
+      "fps": 30,
+      "cut_head_lead_frames": 0
+    }
+  },
+  {
+    "id": "telop-011",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "文の途中の切り替えも、1枚ずつ次の言葉の頭に合わせる。直した版でも全枚を当て直す。",
     "why": "文の途中の切り替えが早すぎる・遅すぎると繰り返し言われた。",
-    "check": "auto", "params": { "lead_frames": 5 } },
-  { "id": "telop-012", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "lead_frames": 5
+    }
+  },
+  {
+    "id": "telop-012",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "切り替えは重ねない。一発で替える（クロスフェード・フェードインなし）。",
     "why": "フェードインはいらない、最初から表示と言われた。クロスフェードはNG。",
-    "check": "auto", "params": { "max_overlap_sec": 0 } },
-  { "id": "telop-013", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "max_overlap_sec": 0
+    }
+  },
+  {
+    "id": "telop-013",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "次の字幕が出るまで残す。途中でプツンと消さない。字幕と字幕の間にすき間を作らない。字幕が出ない区間に入るときだけ0.1秒前に消す。",
     "why": "ぶちっと切れて見えると言われた。一瞬消える・二重に出る・一瞬だけ出るをなくす。",
-    "check": "auto", "params": { "max_gap_between_sec": 0, "end_before_blank_sec": 0.1 } },
-  { "id": "telop-014", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "max_gap_between_sec": 0,
+      "end_before_blank_sec": 0.1
+    }
+  },
+  {
+    "id": "telop-014",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "1枚は0.7秒以上。0.5秒未満で消える短い字幕は隣とまとめて1枚にする。",
     "why": "短すぎると読めない。表示が短すぎると言われ、画を伸ばして直した。",
-    "check": "auto", "params": { "min_sec": 0.7, "merge_below_sec": 0.5 } },
-  { "id": "telop-015", "area": "telop", "types": ["all"], "level": "should",
+    "check": "auto",
+    "params": {
+      "min_sec": 0.7,
+      "merge_below_sec": 0.5
+    }
+  },
+  {
+    "id": "telop-015",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "1枚8字/秒以下を目安にする。早口で超えるときは文言を変えず、次の字幕まで表示を残す。短すぎる掛け合いは1枚にまとめる。",
     "why": "配布先の編集規定。早口では超えるので、文言でなく表示時間で調整する。",
-    "check": "auto", "params": { "max_chars_per_sec": 8 } },
-  { "id": "telop-016", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "max_chars_per_sec": 8
+    }
+  },
+  {
+    "id": "telop-016",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "1枚の中で話し手やカットが替わらないようにする。声の切れ目で分ける。掛け合いのオチは別カット・別テロップにする。",
     "why": "2人の言葉を1枚にまとめて切り替えがずれた。ツッコミとオチを分けてと言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-017", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-017",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "カットを変えたら、字幕・挿絵・効果音の位置を合わせ直す。",
     "why": "カットだけ直すと字幕の出だしが声からずれる。",
-    "check": "auto", "params": {} },
-  { "id": "telop-018", "area": "telop", "types": ["pv", "utsurundesu", "camera-pass"], "level": "must",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-018",
+    "area": "telop",
+    "types": [
+      "pv",
+      "utsurundesu",
+      "camera-pass"
+    ],
+    "level": "must",
     "rule": "写真・音はめのパートでは、文字の切り替わりと画面の切り替わりを必ず同時にする。",
     "why": "文字の切り替わりと画面の切り替わりは必ず一緒にと言われた。",
-    "check": "auto", "params": { "max_offset_frames": 0 } },
-  { "id": "telop-020", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "max_offset_frames": 0
+    }
+  },
+  {
+    "id": "telop-020",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "顔にかけない（髪・口元も）。既定は胸の高さ（1行目の上端が画面の高さの0.483）。顔が中ほどに来る画は頭上の空き（上端0.22〜0.26）か顔の下へずらすか、画角を引いて体まで入れる。",
     "why": "既定の位置が顔にかぶり何度も直した。顔の自動検出は横顔を見落とすので目でも見る。",
-    "check": "auto", "params": { "default_top": 0.483, "alt_top_min": 0.22, "alt_top_max": 0.26 } },
-  { "id": "telop-021", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "default_top": 0.483,
+      "alt_top_min": 0.22,
+      "alt_top_max": 0.26
+    }
+  },
+  {
+    "id": "telop-021",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "字幕の高さを理由なく上下させない。同じ役割の字幕は同じ高さに置く。",
     "why": "位置が毎回変わると読みにくい。",
-    "check": "visual", "params": {} },
-  { "id": "telop-022", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-022",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "タイトル・字幕・肩書き・挿絵を重ねない。挿絵は字幕の段より下に置く。",
     "why": "要素が干渉すると読めない。",
-    "check": "visual", "params": {} },
-  { "id": "telop-023", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-023",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "投稿先のUIに隠れる所（画面の上下15%・右端20%）に大事な文字を置かない。",
     "why": "リール・TikTokのボタンや説明文の下に隠れる。",
-    "check": "auto", "params": { "safe_top": 0.15, "safe_bottom": 0.15, "safe_right": 0.2 } },
-  { "id": "telop-024", "area": "telop", "types": ["interview", "camera-pass"], "level": "should",
+    "check": "auto",
+    "params": {
+      "safe_top": 0.15,
+      "safe_bottom": 0.15,
+      "safe_right": 0.2
+    }
+  },
+  {
+    "id": "telop-024",
+    "area": "telop",
+    "types": [
+      "interview",
+      "camera-pass"
+    ],
+    "level": "should",
     "rule": "2人が並んで言う場面は、それぞれの人の側に字幕を出す。",
     "why": "それぞれの人のところに入ってテロップ表示と言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-030", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-030",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "役割で見た目を固定する（同じ色・形＝同じ意味）。1本の中の種類は5〜8にする。",
     "why": "白と黄の2種類だけで単調と言われた。同じ意味に別の形を使うと読み手が迷う。",
-    "check": "visual", "params": { "min_kinds": 5, "max_kinds": 8 } },
-  { "id": "telop-031", "area": "telop", "types": ["all"], "level": "must",
-    "rule": "通常の字幕は白の極太ゴシック、フチなし＋ドロップシャドウ2枚。聞き手の質問・締めの一言は同じ作りの黄#FFE600。",
-    "why": "黒フチの字幕は黒縁すぎ、ごく細いフチ・真下だけの影も微妙だった。",
-    "check": "visual", "params": { "answer_fill": "#FFFFFF", "question_fill": "#FFE600", "size_px": 57, "stroke": false } },
-  { "id": "telop-032", "area": "telop", "types": ["all"], "level": "must",
-    "rule": "フチは1重まで、細く（文字の0.035〜0.06em）。太い外枠や2重フチにしない。",
+    "check": "visual",
+    "params": {
+      "min_kinds": 5,
+      "max_kinds": 8
+    }
+  },
+  {
+    "id": "telop-031",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "通常の字幕は白の極太ゴシック＋黒の細フチ 0.10em（#1A1A1A）＋影（a_e）。聞き手の質問・締めの一言は同じ作りの黄 #FFE600（q_e）。暗めの背景だけ、フチなし＋柔らかい影（a_nf・q_nf）でもよい。",
+    "why": "フチなし＋影だけの字幕は、白いぬいぐるみ・明るい背景で「背景と同化して見にくい」と言われ、全部作り直しになった。黒の細フチ 1 重＋影なら溶けない。",
+    "check": "visual",
+    "params": {
+      "answer_fill": "#FFFFFF",
+      "question_fill": "#FFE600",
+      "size_px": 57,
+      "stroke": false
+    }
+  },
+  {
+    "id": "telop-032",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "フチは 1 重まで、細く（強調は文字の 0.035〜0.06em、字幕の黒フチは 0.10em）。太い外枠や 2 重フチにしない。",
     "why": "太い外枠は太すぎる・高級感がないと言われた。白フチの外に黒フチを足した形はダメ。",
-    "check": "visual", "params": { "max_stroke_layers": 1, "stroke_em_min": 0.035, "stroke_em_max": 0.06 } },
-  { "id": "telop-033", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {
+      "max_stroke_layers": 1,
+      "stroke_em_min": 0.035,
+      "stroke_em_max": 0.06
+    }
+  },
+  {
+    "id": "telop-033",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "オチ・感情の山は文字の中を作り込む（グラデ・つや・塗りつぶし）。白一色の文字に影や光彩を付けただけにしない。",
     "why": "白＋光彩のオチはクオリティが低いと言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-034", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-034",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "書体は極太ゴシック・極太明朝が軸。ポップ体・行書体・手書き風・茶フチのクリーム色を使わない。手書き風は2〜3字の擬音だけ。",
     "why": "ポップ体・筆文字・茶フチのクリーム色がきれいに見えない、チープと言われた。",
-    "check": "visual", "params": { "handwritten_max_chars": 3 } },
-  { "id": "telop-035", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {
+      "handwritten_max_chars": 3
+    }
+  },
+  {
+    "id": "telop-035",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "画数の多い漢字の中がつぶれていないか、文字の中に白い点や飾りの入り込みがないかを、原寸を拡大して確かめる。",
     "why": "字の中が埋まった。縮小画像では白い縁が文字に見えて見誤った。白フチは極太明朝の小さい囲みに白い点を残すことがある。",
-    "check": "visual", "params": {} },
-  { "id": "telop-036", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-036",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "感情の温度と色の温度を合わせる。前向き＝黄・金・ピンク、熱い＝橙〜赤、爽やか＝水色〜青、残念・やらかし＝青〜黒、怖い＝暗い赤・紫、しみじみ＝色を足さない。",
     "why": "残念な話に黄の光彩を付けると明るい話に見える。内容に合わせてと言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-037", "area": "telop", "types": ["all"], "level": "must",
-    "rule": "大学カラーはタイトル・肩書き・見出し・CTAの箱に限る。オチや強調の文字そのものを大学カラーで塗らない・つやにしない。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-037",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "大学カラーはタイトル・肩書き・見出し・CTA の箱に限る。オチや強調の文字そのものを大学カラーで塗らない・つやにしない。例外: 複数の大学が出る動画で依頼者が求めたら、字幕の中の大学名の語だけ大学カラー（白の細フチ付き）にする。",
     "why": "大学カラーの塗り・つやは4つともダメ。暗い色から始まる塗りは重く濁る。",
-    "check": "visual", "params": {} },
-  { "id": "telop-038", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-038",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "文字の外に飾りを足さない（吹き出し・蛍光ペン・キラキラ・集中線・白フラッシュ）。光を1回通すのはよい。",
     "why": "外の飾りはすべてダメ。文字の中の質と光が通る動きは好まれた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-039", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-039",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "光彩は1層まで。虹色・多色で盛らない。",
     "why": "光彩を重ねると帯のように見える。多色の盛りすぎもダメ。",
-    "check": "visual", "params": { "max_glow_layers": 1 } },
-  { "id": "telop-040", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {
+      "max_glow_layers": 1
+    }
+  },
+  {
+    "id": "telop-040",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "1枚の中で大きさ・色・書体の強弱を付けてよい。ただし全体がまとまった1文に見えること。強調語を大きくしたら前後の字間・重なり・センタリングを直す。",
     "why": "1枚につき1つだけ変えるは微妙、まとまって見えるなら複数変えてよいと修正された。縁・影まで含めて重ならないこと。",
-    "check": "visual", "params": {} },
-  { "id": "telop-041", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-041",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "オチ・感情の強い一言・数字・固有名詞・聞き手のツッコミは白以外の形にする。並べて言う言葉は1語ずつ大きく（92px、1文字なら130px）、色を変えて言った順に出す。",
     "why": "内容によってテロップの種類を増やして、並べた言葉をもっと大きく、と言われた。",
-    "check": "visual", "params": { "list_word_px": 92, "single_char_px": 130 } },
-  { "id": "telop-042", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {
+      "list_word_px": 92,
+      "single_char_px": 130
+    }
+  },
+  {
+    "id": "telop-042",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "白いもの（服・ぬいぐるみ）や明るい背景の上でも文字が溶けないこと。明るい背景と暗い背景の両方で確かめる。",
     "why": "白い物の上で白文字が読めなくなった。フチを太くせず、影で背景から分離する。",
-    "check": "visual", "params": {} },
-  { "id": "telop-043", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-043",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "長い文だけ極端に小さくしない。大きさは役割ごとにそろえ、収まらなければ2枚に分ける。",
     "why": "1枚だけ小さいと役割が変わって見える。",
-    "check": "visual", "params": {} },
-  { "id": "telop-044", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-044",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "欧文（アクセント付きの店名など）にHG明朝Eを使わない。欧文の字幅を持つ明朝（游明朝Demiboldなど）にする。",
     "why": "HG明朝Eはアクセント付きの欧文を全角幅で描き、字間が空く。",
-    "check": "visual", "params": {} },
-  { "id": "telop-045", "area": "telop", "types": ["interview"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-045",
+    "area": "telop",
+    "types": [
+      "interview"
+    ],
+    "level": "must",
     "rule": "インタビュー型は冒頭に肩書きを2つ。答える人＝在学生（大学名＋学部・学年など）、聞き手＝「〇〇を広めたい女子大生」の形。画面の隅に固定せず、それぞれの人の頭の上あたりに置く。大きさは画面幅の約3割。",
     "why": "冒頭に肩書き2つ、大きさは参考どおり、と言われた。聞き手の肩書きは「頭の上あたりに」と言われた。",
-    "check": "visual", "params": { "label_count": 2, "label_width_frac": 0.3 } },
-  { "id": "telop-046", "area": "telop", "types": ["reference"], "level": "must",
+    "check": "visual",
+    "params": {
+      "label_count": 2,
+      "label_width_frac": 0.3
+    }
+  },
+  {
+    "id": "telop-046",
+    "area": "telop",
+    "types": [
+      "reference"
+    ],
+    "level": "must",
     "rule": "参考動画があるときは、書体の字形・太さ・字間・行間・縁・影・位置・強調の使い方を観察して合わせる。強調は同じ秒数でなく同じ役割の発言に付ける。書体名は推測で断定せず、近い候補を比べて選び、代えたものは記録する。",
     "why": "似た雰囲気でなく忠実に再現してと言われた。参考に意図した先出し・段階表示があればそれを優先する。",
-    "check": "visual", "params": {} },
-  { "id": "telop-047", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-047",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "企画タイトルは中身が伝わる言葉にする（問いかけ「〇〇生バイト何してる？」、ランキングなら「ベスト3」など）。「〇〇大学」＋名詞1つ（「バイト先」「楽しかった単位」）だけにしない。長めでもよい。中身と合わない言葉（答えが1つなのに「ベスト3」）は使わない。",
     "why": "「〇〇大学 バイト先」だけでは「見る気がしない」、「楽しい単位」だけでは「わからない」と言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-048", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-048",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "上に出しっぱなしのタイトル（と冒頭のタイトル）は上下2行の中央そろえにする。意味の切れ目で改行し（「〇〇生バイト／何してる？」）、2行の長さを近づける。箱や文字を横に並べて、横に2行の塊を作らない。",
     "why": "箱の横に2行の文字を並べたら「横に2行あるとめっちゃ見にくい」「今後も同様のミスをしないように」と言われた。",
-    "check": "visual", "params": { "lines": 2, "align": "center" } },
-  { "id": "telop-049", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {
+      "lines": 2,
+      "align": "center"
+    }
+  },
+  {
+    "id": "telop-049",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "楽しい・前向きな企画のタイトル・箱・帯は、参考どおり明るく見やすい色にする。大学のイメージカラーが暗い（紺など）ときはそのまま使わず、明るい同系色（明るい青など）か参考の色にする。大学カラーにこだわらなくてよい。",
     "why": "紺のタイトルで「『楽しい』みたいな雰囲気が青っぽくなると怖い印象」「大学のイメージカラーはあんまり気にしなくてよい」と言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-050", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-050",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "基本はパッと出してパッと替える。動かすのは感情の山と構成の見出しだけ。全部のテロップに動きを付けない。",
     "why": "全部に動きはダメ。普通の字幕のフェードインはいらないと言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-051", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-051",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "動かさないもの: 質問帯・肩書き・普通の字幕・笑い・怒り・やらかし。見た目はそのまま、パッと出す。",
     "why": "見た目は良いが、左から出る・ぽよん・揺れ・沈むの動きが嫌と判定された。",
-    "check": "visual", "params": {} },
-  { "id": "telop-052", "area": "telop", "types": ["all"], "level": "must",
-    "rule": "使う動きは決めた10種類だけ（光が横切る・叩きつけ・グリッチ・ちょこん・にじみ・1字ずつ・スタンプ・左から現れる・ポップ・フェード）。数字が変わる・跳ねる・揺れる動きは使わない。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-052",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "使う動きは決めた 9 種類だけ（光が横切る・グリッチ・ちょこん・にじみ・1 字ずつ・スタンプ・左から現れる・ポップ・フェード）。叩きつけ（画面の揺れ）・数字が変わる・跳ねる・揺れる動きは使わない。",
     "why": "判定で良いになった動きだけを使う。カウントアップ・ぽよん・揺れは好まれなかった。",
-    "check": "visual", "params": { "allowed_anims": ["shine", "slam", "glitch", "choko", "slow", "type", "stamp", "wipe", "pop", "fade"] } },
-  { "id": "telop-053", "area": "telop", "types": ["all"], "level": "must",
-    "rule": "回数を守る: 叩きつけ（＋画面の揺れ＋光）は1本に1回、グリッチは1本に1回、光が横切るは1本に2〜3回。",
+    "check": "visual",
+    "params": {
+      "allowed_anims": [
+        "shine",
+        "slam",
+        "glitch",
+        "choko",
+        "slow",
+        "type",
+        "stamp",
+        "wipe",
+        "pop",
+        "fade"
+      ]
+    }
+  },
+  {
+    "id": "telop-053",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "回数を守る: グリッチは 1 本に 1 回、光が横切るは 1 本に 2〜3 回。叩きつけ（slam、画面の揺れ）は使わない（telop-160）。",
     "why": "山の演出は多いと山でなくなる。",
-    "check": "auto", "params": { "max_slam": 1, "max_glitch": 1, "max_shine": 3 } },
-  { "id": "telop-054", "area": "telop", "types": ["all"], "level": "should",
+    "check": "auto",
+    "params": {
+      "max_slam": 1,
+      "max_glitch": 1,
+      "max_shine": 3
+    }
+  },
+  {
+    "id": "telop-054",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "出てくる動きは短く。多くは4〜10フレーム、長いものでも14フレーム（約0.5秒、にじみ）まで。光が横切るのは出た後の演出なので別に数える。",
     "why": "テロップのアニメーションをもう少し縮めてと言われた。",
-    "check": "auto", "params": { "max_entry_frames": 14, "fps": 30 } },
-  { "id": "telop-060", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "max_entry_frames": 14,
+      "fps": 30
+    }
+  },
+  {
+    "id": "telop-060",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "効果音とテロップは1対1。テロップ1枚（1文節）に効果音は1つまで、ほかの効果音と0.6秒以上あける。並べて言う言葉だけは1語ずつ鳴らす。",
     "why": "1文節に2つ鳴るとうるさいと言われた。",
-    "check": "auto", "params": { "max_sfx_per_telop": 1, "min_sfx_gap_sec": 0.6 } },
-  { "id": "telop-070", "area": "telop", "types": ["all"], "level": "should",
+    "check": "auto",
+    "params": {
+      "max_sfx_per_telop": 1,
+      "min_sfx_gap_sec": 0.6
+    }
+  },
+  {
+    "id": "telop-070",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "CapCutを使う場合: テロップの動きは1フレームずつの画像を静止テロップの前に並べて作る（テキストアニメに頼らない）。",
     "why": "決めた動きを正確に再現でき、書き出しでも全部の動きが出ることを確かめた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-071", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-071",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "CapCutを使う場合: 日本語の文字はクリップボードから貼り付けて入れる。直接打たない。",
     "why": "直接タイプするとIMEの変換で崩れる。",
-    "check": "visual", "params": {} },
-  { "id": "telop-101", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-101",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "役割で見た目を固定する。同じ色・形は1本の中でいつも同じ意味。",
     "why": "クオリティの定義の判定で良い。",
-    "check": "visual", "params": {} },
-  { "id": "telop-102", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-102",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "チープさは書体で決まる。極太ゴシック・極太明朝を軸にし、ポップ体・行書体・手書き風を重要な台詞に使わない。",
     "why": "判定で良い。手書き風は画数の多い字がつぶれる。",
-    "check": "visual", "params": {} },
-  { "id": "telop-103", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-103",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "フチは細く1重。読みやすさは影と光彩で出す。",
     "why": "判定で良い。2重フチ・太い外枠はダメ。",
-    "check": "visual", "params": { "max_stroke_layers": 1 } },
-  { "id": "telop-104", "area": "telop", "types": ["all"], "level": "must",
-    "rule": "白一色の文字に影や光を付けただけは安っぽい。オチ・感情の山は文字の中をグラデ・つやで作り込む。通常の字幕は黒フチをやめて影だけですっきり見せる。",
+    "check": "visual",
+    "params": {
+      "max_stroke_layers": 1
+    }
+  },
+  {
+    "id": "telop-104",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "白一色の文字に影や光を付けただけは安っぽい。オチ・感情の山は文字の中をグラデ・つやで作り込む。通常の字幕は黒の細フチ 1 重＋影（a_e）ですっきり見せる。",
     "why": "3回の判定の共通の結論。",
-    "check": "visual", "params": {} },
-  { "id": "telop-105", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-105",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "感情の温度と色の温度を合わせる（前向き＝黄・金・ピンク、残念＝青、怖い＝暗い赤・紫、しみじみ＝色を足さない）。",
     "why": "判定で良い。",
-    "check": "visual", "params": {} },
-  { "id": "telop-106", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-106",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "基本はパッと出してパッと替える。動かすのは感情の山だけ。",
     "why": "判定で良い。",
-    "check": "visual", "params": {} },
-  { "id": "telop-110", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-110",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "文字の中に明暗を付ける。上を明るく、下を深く。白一色・一色ベタにしない。",
     "why": "明暗のない文字は微妙・ダメが多かった。",
-    "check": "visual", "params": {} },
-  { "id": "telop-111", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-111",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "塗りつぶし＋白フチの色は赤〜橙と青の系統だけ。上が明るい鮮やかな色から下の深い色へ。",
     "why": "炎・夕焼け・朱・赤・水色→青・アイスブルーは良い。緑・マゼンタ／紫（前向き）・黄／金の塗りつぶしはダメか微妙。暗い色で始めると重く濁る。",
-    "check": "visual", "params": {} },
-  { "id": "telop-112", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-112",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "暗く沈む塗り（青→黒・紫→黒・灰→黒）は、やらかし・怖い・重い事実など残念な話だけに使う。",
     "why": "判定で良いが、明るい話に使うと意味が逆になる。",
-    "check": "visual", "params": {} },
-  { "id": "telop-113", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-113",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "つや（上は白・下に色）は3つに限る: 前向きなオチのクリーム（明朝）、かわいいのピンク（丸ゴシック）、白×黒。",
     "why": "ほかの色・書体のつやは淡くしても微妙。下を濃い原色にすると安い2色分けに見える。",
-    "check": "visual", "params": {} },
-  { "id": "telop-114", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-114",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "にじみ（白→色）は暗い話の色だけ（灰・赤・青・紫）。",
     "why": "判定で良い。悲しいの灰青のにじみは微妙。",
-    "check": "visual", "params": {} },
-  { "id": "telop-115", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-115",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "金は赤／朱の上の細いフチか大きいメタリックでだけ使う。金の塗りつぶし・金を本題にした2段・黒×金のフチは使わない。",
     "why": "判定でダメ。",
-    "check": "visual", "params": {} },
-  { "id": "telop-116", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-116",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "メタリックは大きい文字（104px以上、既定150px）だけ。6字程度までの短い言葉に使う。",
     "why": "70px台のメタリックは微妙。150pxで長い文にすると画面いっぱいになった。",
-    "check": "auto", "params": { "min_px": 104, "default_px": 150, "max_chars": 6 } },
-  { "id": "telop-117", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "min_px": 104,
+      "default_px": 150,
+      "max_chars": 6
+    }
+  },
+  {
+    "id": "telop-117",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "2段にするときは前置きは普通の白（小さく、飾りなし）＋本題は良い塗り（大きく）。両方を飾らない。",
     "why": "前置きにもつやを付けた形はダメ。",
-    "check": "visual", "params": { "pre_px": 50 } },
-  { "id": "telop-118", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {
+      "pre_px": 50
+    }
+  },
+  {
+    "id": "telop-118",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "1本の中で同じ意味には同じスタイルのキーを使う。種類は5〜8にとどめる。",
     "why": "役割で見た目を固定するため。",
-    "check": "auto", "params": { "min_kinds": 5, "max_kinds": 8 } },
-  { "id": "telop-120", "area": "telop", "types": ["all"], "level": "must",
+    "check": "auto",
+    "params": {
+      "min_kinds": 5,
+      "max_kinds": 8
+    }
+  },
+  {
+    "id": "telop-120",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "動きを付けないもの: 質問帯・肩書き・普通の字幕・笑い・怒り・やらかし。",
     "why": "見た目は良いが、動き（左から出る・ぽよん・揺れ・沈む）が嫌と判定された。",
-    "check": "visual", "params": {} },
-  { "id": "telop-121", "area": "telop", "types": ["all"], "level": "should",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-121",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
     "rule": "好まれない動き: 数字が変わる（カウントアップ）、跳ねる、揺れる、毎回のバウンド、大きなズーム、派手なトランジション。",
     "why": "判定でダメ・微妙、または独自に足さないでと言われた。",
-    "check": "visual", "params": {} },
-  { "id": "telop-130", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-130",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "NGの11個: 太い外枠／手書き風で画数の多い漢字／光彩の重ねすぎ／ポップ体・茶フチのクリーム色／虹色・多色の盛りすぎ／切り替えのクロスフェード／全部のテロップに動き／顔にかかる位置／句読点・全角数字／出だしが声より遅い／1文に効果音を何個も。",
     "why": "判定で11個すべてダメで確定。",
-    "check": "visual", "params": {} },
-  { "id": "telop-131", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-131",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "使わない色・作り: 緑・マゼンタ／紫（前向き）・黄／金の塗りつぶし、大学カラーの塗り・つや、淡いつや（クリーム・ピンク・白黒以外）、黒×金のフチ、小さいメタリック、赤のつや・紫のつや、白フチの外に黒フチ（2重）。",
     "why": "判定でダメ・微妙。",
-    "check": "visual", "params": {} },
-  { "id": "telop-132", "area": "telop", "types": ["all"], "level": "must",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-132",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
     "rule": "使わない飾り・出し方: 吹き出し、蛍光ペン、キラキラ、集中線、白フラッシュ、冒頭のフック演出（白フラッシュ＋パンチイン、タイトルのスタンプ、質問帯のワイプ）。",
     "why": "文字の外に足す飾りはすべてダメ。",
-    "check": "visual", "params": {} }
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-140",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "色で塗る強調は極太明朝だけ。ゴシックの色グラデ＋白フチ（hot・hotg・blue・blueg・ice・dusk）は使わない。代わりは普通の字幕か、良い明朝の形（br・akag・aka・hotm・bluem・brb・brbt・hb*）。",
+    "why": "実物の動画で 12 枚中 0 枚が良い（ダメ 9・微妙 3）。明朝の塗り・つや＋光彩は 16 枚すべて良い。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-141",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "mono（白×黒のつや）と np（紫のにじみ）は字幕に使わない。事実は普通の字幕、不穏は fa。",
+    "why": "実物でダメ・微妙。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-142",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "pinkt と怖い形（fa・fb・fd）は 1 行 10 字までの一言だけ。2 行の文は普通の字幕にして一言だけを強調する。",
+    "why": "2 行・長い文に使ったものは全部微妙かダメ。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-143",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "締めの問いかけ（cta_big）の後に、小さい「コメント欄で〜」を足さない。",
+    "why": "実物でダメ・微妙。問いかけ 1 枚で終える。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-144",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "強調の量は減らさなくてよい（約 80 秒で強調 6〜16 枚）。良くないのは量ではなく形。",
+    "why": "まとめは 4 本とも良い。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-145",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "質問・タイトルのテロップは、話題の一言だけピンク＋黒フチにする（文字に <p>恋愛</p>）。",
+    "why": "その言葉だけピンクに黒縁にしてほしいと言われた。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-146",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "学部・固有名詞・良い答えの決めは akag（赤の極太明朝＋金の細フチ＋金の広い光彩）。",
+    "why": "編集チームが見本を送って良いと言った形。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-147",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "熱い・本気の強調は hotm_w（金→朱＋白フチ＋影）を基本に（hotm の橙＋金の光彩は全部と並べた精査で微妙）、爽やかは bluem（空色の明朝＋白の細フチ＋水色の光彩）。下を暗いえんじ・紺にしない。長さで制限しない。",
+    "why": "もとの hotm（橙→赤→えんじ）と bluem（水色→青→紺）は色が濁って沈みダメ。第 4 弾で色だけを変えた候補を実物のコマで判定し、2 場面とも良いになった色に入れ替えた。 第 11 弾（今使う形の全部を並べた精査）で hotm_w・bluem は良い、hotm は微妙。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-148",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "恋愛・好きの決め台詞は、言葉だけピンク（<p>）で済ませず、良い強調の形（akag・br）で文ごと強調する。<p> は質問・タイトルの話題の言葉だけ。",
+    "why": "「付き合いたい」だけピンクはダメ、話題の言葉だけピンクは良いと判定。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-149",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "akag（赤の明朝＋金）は決め・固有名詞・一言の答えに。長さで制限しない（2 行でもよい）。",
+    "why": "定義 v2 で akag は 2 枚とも良い。色の面の大きさは問題ではないと判定。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-150",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "長い文の要の言葉だけを明朝で塗る作り（ak_*、{言葉}）は既定では使わない（判定は微妙）。使うときは書き出しのシートで目で確かめる。",
+    "why": "定義 v2 で 3 枚とも微妙。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-151",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "強調の形を内容で足す: 店名・固有名詞の言葉の決めは kuroy（黒の明朝を斜めに＋白の細フチ＋黄の光彩。前向きな固有名詞にも合う）、皮肉・嫌味・マイナスな言葉は purm（紫の HG明朝E＋白フチ＋黒い影。おしゃれではなくマイナスの感じ）、不合格・残念な事実は zanm（青の明朝＋白フチ＋黒い影）、話の頭・話題の切り出しは bluei（青の明朝を斜めに＋白と灰の 2 重フチ）。赤の太字の redg・redg_p は使わない。",
+    "why": "第 9 弾で良い、第 11 弾の精査で kuroy・purm・zanm・bluei は良い（purm は「おしゃれではない、マイナスの感じ」、kuroy は「プラスな感じもする」）、redg・redg_p はダメ。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-152",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "手書き・筆・丸文字・ポップの書体（Klee One・Yusei Magic・Hachi Maru Pop・Yomogi・Zen Kurenaido・Mochiy Pop One・Potta One・Yuji Syuku・Yuji Boku・HG行書体・HG丸ゴシック・M PLUS Rounded の丸文字）をテロップの強調に使わない。手書き風の参考が来ても、明朝かゴシックの形に置き換える。",
+    "why": "第 9 弾で手書き・筆の見た目 5 種×4 書体＝20 案がすべてダメ。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-153",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "大きい掛け声・最大の決めは hbg（白→クリームのつや）を基本に、内容で hbg_hot（熱い・炎）・hbg_blue（爽やか・空色）・hbg_red（決め・赤）・hbm（白金）。hbg_gold（金のメタリック）は微妙。hbs（銀）・hbr（ローズゴールド）・hbc（銅）は使わない。",
+    "why": "第 7 弾と第 11 弾の精査: hbg・炎・空色・赤・白金は良い、金は微妙、銀は精査でダメ、ローズゴールド・銅はダメ。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-154",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "締めの問いかけ（cta）は赤い角丸の箱＋白の太字。白い箱＋暗い赤の文字、黒い箱は使わない。",
+    "why": "第 7 弾で赤い箱だけが良い（白い箱・黒い箱はダメ、黄の箱・箱なしの明朝は微妙）。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-155",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "普通の字幕・聞き手のフチなし版（a_nf 白・q_nf 黄、柔らかい影だけ）は、暗めの背景で使ってよい。白い物（ぬいぐるみ・白い服）や明るい窓に字幕がかかる場面は、黒の細フチ付き（a_e・q_e）にする。",
+    "why": "第 9 弾でフチなしの白・黄は良い。一方で 2026-11-25 の案件では、フチなしが白いぬいぐるみ・明るい背景で溶けて作り直しになった。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-156",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "書体: 字幕・帯は Noto Sans JP Black（丸ゴシック・游ゴシック・創英角ゴシックは字幕でダメ）。色で塗る明朝は Noto Serif JP Black を基本にし（黒・青の明朝で HG明朝E より良い）、紫だけ HG明朝E。赤の太字のツッコミは HG創英角ゴシックUB か HG創英プレゼンスEB。",
+    "why": "第 9 弾の書体違いの判定（黒・青の明朝は Noto Serif が良い・HG明朝E は微妙、紫は HG明朝E だけ良い、フチなし字幕は Noto Sans JP Black だけ良い）。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-157",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "話題の言葉だけを色にする <p> は、ユーザーが壁打ちなどで指定した言葉だけに使う（自分の判断で足さない）。怖いは fd（紫→黒）を基本に、fa（灰に沈む）は 1 本に 1 枚まで。fb（赤がにじむ）・nb（ひやっと）は使わない。重い事実の kuro・かわいい一言の pinkt は微妙なので控える。",
+    "why": "第 11 弾（今使う形の全部を並べた精査）: <p> は微妙「指定したところのみにしてほしい」、fa は微妙「あんまり多用しない」、fd は良い、fb・nb はダメ、kuro・pinkt は微妙。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-160",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "画面を揺らす動き（slam、叩きつけ＋画面の揺れ）は使わない。決め台詞の動きは shine（光が横切る）まで。",
+    "why": "画面が揺れるエフェクトは使わないで、と 4 本中 3 本で言われた。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-161",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "字幕は 1 本の中で左右の真ん中・同じ高さに固定する。避けるのは人の顔だけ（マスコット・ぬいぐるみ・服のプリントの上には乗せてよい）。人の顔にかかる所だけ、真ん中のまま高さを最小限動かす（下げすぎない）。挿絵も同じで、マスコットとは重なってよい。",
+    "why": "マスコットを避けて字幕を左右に寄せたら「配置がキモい」「人間以外の顔には被っていい。人間の顔には絶対に被せない」と言われた。顔を避けて下げすぎたら「下すぎる」と言われた。参考は全部真ん中だった。",
+    "check": "visual",
+    "params": {
+      "x": 0.5
+    }
+  },
+  {
+    "id": "telop-162",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "帯（答えの帯・見出し）に出した言葉の続きを、別の字幕で重ねない。言い終わりまで帯だけを残す。帯の文言は短い名詞にする（「〇〇選びをしっかりする」→「〇〇選び」）。",
+    "why": "帯の言葉の続き（「という授業です」）を字幕で重ねて直された。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-163",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "並べて言う言葉（列挙）は、書体と大きさをそろえて色だけをはっきり変える（赤・青・緑・黄など。似た色を並べない）。1 語ずつ効果音を付ける。並べた言葉は次の字幕と同時に出さず、次の字幕の頭のコマで消す。次の字幕と位置が重ならないようにする。",
+    "why": "「1 語ずつはっきり違う色に」「次の字幕と重なって二重にならないように」「同時に出さず切り替える」「大きさをそろえて効果音を」と 3 本で言われた。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-164",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "「1つ目」「2つ目」のような番号だけの見出し・字幕は、中身の名前（商品名・場所の名前）にする。同じ名前を見出しと字幕に二重に出さない。",
+    "why": "依頼者から「1つ目・2つ目を削除して食べ物の名前に」と 2 回言われた。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-165",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "一続きの文・締めの言葉を、途中で別の形（書体・色・大きさ）に切り替えない。締めは 1 枚で同じ大きさ・同じ形にする。",
+    "why": "同じ言葉の文字の見た目が途中で変わり「違和感」と言われた。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-166",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "固有名詞・オチの言葉は、文字起こしと自分の聞き取りが食い違ったら勝手に変えない。文字起こしのまま出し、要確認として報告に書く。",
+    "why": "文字起こしが 3 回とも同じ言葉を出していたのに、音の印象だけで別の言葉に変えて間違えた（テロップも挿絵も作り直し）。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-167",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "名札（名前・所属の札）を使う動画では、1 人で映るカットの全部に名札を付ける（初登場だけでなく）。全員が映る画には付けない。司会・アカウントの顔役（締めの宣言をする人）には付けない。所属は大学名だけにせず、学部か学年まで書く（依頼者の指定に合わせ、1 本の中で統一）。",
+    "why": "「個人で写ってる時は必ず付けて」「大学＋学部に」「大学＋学年に」「司会には名札を外して」と言われた。先回りチェックが、名札の画像（tag_*.png）がある計画で 1 人の画に名札の無いカットを NG にする。",
+    "check": "auto",
+    "params": {}
+  },
+  {
+    "id": "telop-168",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "must",
+    "rule": "締めの問いかけ（CTA）は画面の真ん中（x 0.5・y 0.5 前後）に、意味の切れ目で 2 行にして置く。",
+    "why": "「最後の『〇〇だった？』は必ず中央に」「2 行に分けて真ん中あたりにきれいに」と 2 つの案件で言われた。",
+    "check": "visual",
+    "params": {
+      "x": 0.5,
+      "y": 0.5
+    }
+  },
+  {
+    "id": "telop-169",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "強調の形の色は、下の背景（服・壁）と同じ系統を避ける（紺の服の上の青い明朝は沈む）。沈むときは別の良い形にする。",
+    "why": "紺の服の上で青の斜め明朝が沈み、「いい感じのテロップに」と言われた。定義の判定でも青の明朝は暗い服で溶けた。",
+    "check": "visual",
+    "params": {}
+  },
+  {
+    "id": "telop-170",
+    "area": "telop",
+    "types": [
+      "all"
+    ],
+    "level": "should",
+    "rule": "依頼者がテロップの文言を指定したら、発話と違っても指定どおりにする（telop-001 の例外）。発話にない補足（「※〇〇」の注）は、言い換えの字幕と並べず、その字幕の代わりに同じ位置に出す。",
+    "why": "構成の直しで文言の指定が何度も来た。補足と字幕を並べたら「置き換えて」と言われた。",
+    "check": "visual",
+    "params": {}
+  }
 ]

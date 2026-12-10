@@ -14,7 +14,7 @@ export const KIND_LABEL = {
   'loudness': { label: '全体の音量・書き出し', machine: true, where: 'Check-All: LUFS・TP・フレーム数' },
   'beat-cut': { label: '音はめ（曲の拍とカット・切り替え）', machine: false },
   'unneeded': { label: '要らない発言・シーン（話の筋）', machine: false },
-  'telop-look': { label: 'テロップの見た目（書体・色・フチ）', machine: false },
+  'telop-look': { label: 'テロップの見た目（書体・色・フチ）', machine: true, where: 'precheck: テロップの形（実物の判定でダメになった形・長すぎる強調）。書体や色の細かい好みは目で' },
   'telop-place': { label: 'テロップの位置・大きさ', machine: false },
   'structure': { label: '構成・順番・タイトル', machine: false },
 };

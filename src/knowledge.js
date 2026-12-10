@@ -18,7 +18,8 @@ export const AREAS = {
 };
 export const TYPES = {
   all: '全部の型', interview: 'インタビュー', 'camera-pass': 'カメラ渡す', utsurundesu: '写ルンです渡してみた',
-  reference: '参考の完全再現', 'ai-video': 'AI 生成動画', pv: 'PV', 'app-intro': 'アプリ・サービス紹介', gourmet: 'グルメ（ナレーション食レポ）'
+  reference: '参考の完全再現', 'ai-video': 'AI 生成動画', pv: 'PV', 'app-intro': 'アプリ・サービス紹介', gourmet: 'グルメ（ナレーション食レポ）',
+  debate: '大学対決の討論', talk: '座談会トーク'
 };
 
 function readJson(file, fallback) {

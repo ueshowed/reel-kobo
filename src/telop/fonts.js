@@ -13,7 +13,11 @@ export const FONTS = {
   serif: { family: 'Noto Serif JP', weight: 900, files: ['NotoSerifJP-Black.otf', 'NotoSerifJP-Black.ttf', 'NotoSerifJP[wght].ttf', 'NotoSerifJP-VF.ttf', 'NotoSerifJP-VariableFont_wght.ttf', 'NotoSerifCJKjp-Black.otf'],
     url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifjp/NotoSerifJP%5Bwght%5D.ttf', save: 'NotoSerifJP[wght].ttf' },
   round: { family: 'M PLUS Rounded 1c', weight: 900, files: ['MPLUSRounded1c-Black.ttf'],
-    url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/mplusrounded1c/MPLUSRounded1c-Black.ttf', save: 'MPLUSRounded1c-Black.ttf' }
+    url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/mplusrounded1c/MPLUSRounded1c-Black.ttf', save: 'MPLUSRounded1c-Black.ttf' },
+  kr: { family: 'Noto Sans KR', weight: 400, files: ['NotoSansKR[wght].ttf', 'NotoSansKR-VariableFont_wght.ttf', 'NotoSansKR-Regular.otf'],
+    url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf', save: 'NotoSansKR[wght].ttf' },
+  antique: { family: 'Zen Antique', weight: 400, files: ['ZenAntique-Regular.ttf'],
+    url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/zenantique/ZenAntique-Regular.ttf', save: 'ZenAntique-Regular.ttf' }
 };
 
 export function fontDirs() {

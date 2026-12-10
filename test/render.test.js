@@ -7,6 +7,8 @@ import path from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
 import { runFF, mediaInfo } from '../src/ffmpeg.js';
 import { renderPlan, shotFilter } from '../src/render.js';
+// renders record "mp4 -> cache" in REEL_KOBO_HOME/renders.json: keep the test ones out of the user's record
+process.env.REEL_KOBO_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kobo-home-'));
 
 test('shot framing follows CapCut (scale 1 centred = untouched, zoom = crop+scale)', () => {
   assert.equal(shotFilter({ s: 1, cx: 0.5, cy: 0.5 }, 2160, 3840, 2160, 3840), '');
