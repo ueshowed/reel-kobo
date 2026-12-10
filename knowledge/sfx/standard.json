@@ -1,0 +1,206 @@
+{
+ "source": "https://soundeffect-lab.info/",
+ "note": "効果音ラボの音。音源は配らず、使う人のパソコンで reel-kobo setup が取ってきて wav（ピーク -3 dBFS、無音の尻尾を切る）にする。作品に使うのは自由、音源の再配布は不可（サイトの規約）。",
+ "sounds": [
+  {
+   "name": "bell1",
+   "label": "鈴が鳴る",
+   "url": "https://soundeffect-lab.info/sound/various/mp3/bell1.mp3",
+   "use": "きらめき（鈴）"
+  },
+  {
+   "name": "clock-tower-bell1",
+   "label": "魔の時計塔の鐘",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/clock-tower-bell1.mp3",
+   "use": "怖い・まずい話のテロップ（音量 0.22）"
+  },
+  {
+   "name": "costume-drama2",
+   "label": "時代劇演出2",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/costume-drama2.mp3",
+   "use": "締めの決め台詞"
+  },
+  {
+   "name": "decision1",
+   "label": "決定ボタンを押す1",
+   "url": "https://soundeffect-lab.info/sound/button/mp3/decision1.mp3",
+   "use": "CTA・テロップのポン"
+  },
+  {
+   "name": "decision17",
+   "label": "決定ボタンを押す17",
+   "url": "https://soundeffect-lab.info/sound/button/mp3/decision17.mp3",
+   "use": "要点のポン"
+  },
+  {
+   "name": "decision2",
+   "label": "決定ボタンを押す2",
+   "url": "https://soundeffect-lab.info/sound/button/mp3/decision2.mp3",
+   "use": "テロップのポン"
+  },
+  {
+   "name": "decision22",
+   "label": "決定ボタンを押す22",
+   "url": "https://soundeffect-lab.info/sound/button/mp3/decision22.mp3",
+   "use": "カット頭・答えの帯のポン"
+  },
+  {
+   "name": "decision28",
+   "label": "決定ボタンを押す28",
+   "url": "https://soundeffect-lab.info/sound/button/mp3/decision28.mp3",
+   "use": "要点のポン"
+  },
+  {
+   "name": "decision29",
+   "label": "決定ボタンを押す29",
+   "url": "https://soundeffect-lab.info/sound/button/mp3/decision29.mp3",
+   "use": "カット頭のポン"
+  },
+  {
+   "name": "drum-japanese1",
+   "label": "和太鼓でドン",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/drum-japanese1.mp3",
+   "use": "強い言葉（ドン）"
+  },
+  {
+   "name": "drum-japanese2",
+   "label": "和太鼓でドドン",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/drum-japanese2.mp3",
+   "use": "締めの決め台詞（ドドン）"
+  },
+  {
+   "name": "hyoushigi1",
+   "label": "拍子木1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/hyoushigi1.mp3",
+   "use": "順位・聞き手のカット・締め"
+  },
+  {
+   "name": "hyoushigi2",
+   "label": "拍子木2",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/hyoushigi2.mp3",
+   "use": "区切り"
+  },
+  {
+   "name": "incorrect1",
+   "label": "クイズ不正解1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/incorrect1.mp3",
+   "use": "不正解・ハズレ"
+  },
+  {
+   "name": "jean1",
+   "label": "ジャン！",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/jean1.mp3",
+   "use": "答えの帯（ジャン！）"
+  },
+  {
+   "name": "key-in1",
+   "label": "鍵を開ける1",
+   "url": "https://soundeffect-lab.info/sound/various/mp3/key-in1.mp3",
+   "use": "鍵・解禁"
+  },
+  {
+   "name": "kira1",
+   "label": "キラッ1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/kira1.mp3",
+   "use": "きらめき"
+  },
+  {
+   "name": "kira2",
+   "label": "キラッ2",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/kira2.mp3",
+   "use": "きらめき"
+  },
+  {
+   "name": "pa1",
+   "label": "パッ",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/pa1.mp3",
+   "use": "挿絵・イラストが出る"
+  },
+  {
+   "name": "question1",
+   "label": "クイズ出題1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/question1.mp3",
+   "use": "順位・クイズ出題"
+  },
+  {
+   "name": "self-regulation1",
+   "label": "自主規制ピー音",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/self-regulation1.mp3",
+   "use": "伏せ字（ピー）"
+  },
+  {
+   "name": "shakin1",
+   "label": "シャキーン1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/shakin1.mp3",
+   "use": "オチ（シャキーン）"
+  },
+  {
+   "name": "shock1",
+   "label": "ショック1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/shock1.mp3",
+   "use": "ショック"
+  },
+  {
+   "name": "shock3",
+   "label": "ショック3",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/shock3.mp3",
+   "use": "ショック"
+  },
+  {
+   "name": "stupid4",
+   "label": "間抜け4",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/stupid4.mp3",
+   "use": "とぼけた場面"
+  },
+  {
+   "name": "stupid7",
+   "label": "間抜け7",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/stupid7.mp3",
+   "use": "とぼけた場面"
+  },
+  {
+   "name": "surprise1",
+   "label": "驚く",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/surprise1.mp3",
+   "use": "驚く"
+  },
+  {
+   "name": "text-impact2",
+   "label": "文字表示の衝撃音2",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/text-impact2.mp3",
+   "use": "文字の衝撃"
+  },
+  {
+   "name": "tin1",
+   "label": "チーン1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/tin1.mp3",
+   "use": "白黒・小声のツッコミ（チーン）"
+  },
+  {
+   "name": "tsukkomi-1",
+   "label": "ビシッとツッコミ1",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/tsukkomi-1.mp3",
+   "use": "聞き手のツッコミ"
+  },
+  {
+   "name": "whip-gesture1",
+   "label": "鞭を振り回す1",
+   "url": "https://soundeffect-lab.info/sound/battle/mp3/whip-gesture1.mp3",
+   "use": "素早い動き"
+  },
+  {
+   "name": "shun1",
+   "label": "高速移動",
+   "url": "https://soundeffect-lab.info/sound/battle/mp3/highspeed-movement1.mp3",
+   "use": "シュン（素早く出る・切り替え）"
+  },
+  {
+   "name": "don_short",
+   "label": "和太鼓でドン（頭の無音を詰め、0.45 秒で止めたもの）",
+   "url": "https://soundeffect-lab.info/sound/anime/mp3/drum-japanese1.mp3",
+   "use": "冒頭・音はめのドン",
+   "trim_head": true,
+   "max_s": 0.45
+  }
+ ]
+}

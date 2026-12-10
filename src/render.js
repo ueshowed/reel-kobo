@@ -11,6 +11,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { runFF, mediaInfo, measureLoudness, hasEncoder } from './ffmpeg.js';
+import { recordUse, pruneStale, pruneSuperseded, cacheDays, gb } from './cache.js';
 
 const N = (x) => { const s = (+x).toFixed(6); return s.replace(/\.?0+$/, '') || '0'; };
 const hash = (s) => crypto.createHash('md5').update(s).digest('hex').slice(0, 16);
@@ -114,7 +115,12 @@ export async function renderPlan(planPath, opt = {}) {
     const pv = plan.videos && plan.videos[sg.video];
     if (pv && mi.w && (pv.w !== mi.w || pv.h !== mi.h)) warn.push(`計画の大きさ (${pv.w}x${pv.h}) とファイル (${mi.w}x${mi.h}) が違う: ${path.basename(vp)}`);
     if (!sw && pv) { sw = pv.w; sh = pv.h; }
-    if (mi.hdr && !warn.some(w => w.includes(path.basename(vp)) && w.includes('HDR'))) warn.push(`HDR の素材（${mi.hdr}）を色の変換なしで SDR にしている（色が浅く見えることがある）: ${path.basename(vp)}`);
+    // iPhone HLG (bt2020 + arib-std-b67): convert to SDR bt709 so the picture looks like the original. Without it the
+    // bt2020 values are read as bt709 and skin and walls turn grey ("washed out"). No colour grading beyond this.
+    // The settings were matched to the browser's own SDR rendering of the source (2026-12-01).
+    const hlgToSdr = mi.hdr === 'hlg' && !(sg.grade && /arib-std-b67/.test(sg.grade))
+      ? 'zscale=tin=arib-std-b67:min=2020_ncl:pin=2020:rin=limited:t=linear:npl=450,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.7:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,' : '';
+    if (mi.hdr && mi.hdr !== 'hlg' && !warn.some(w => w.includes(path.basename(vp)) && w.includes('HDR'))) warn.push(`HDR の素材（${mi.hdr}）を色の変換なしで SDR にしている（色が浅く見えることがある）: ${path.basename(vp)}`);
     const sfps = mi.fps || fps;
     const x = sg.src * sfps;
     const rule = opt.frameRule || 'ceil';
@@ -122,7 +128,7 @@ export async function renderPlan(planPath, opt = {}) {
     const ss = Math.max(0, (n0 - 0.5) / sfps);
     if (n0 / sfps + sg.n / fps > mi.dur + 0.02) warn.push(`${(sg.f0 / fps).toFixed(2)}s のカットが素材の終わりを越える（最後のコマを伸ばす）: ${path.basename(vp)}`);
     const geo = shotFilter(sg, sw, sh, CW, CH);
-    let vf = geo === null ? `scale=${CW}:${CH},drawbox=c=black:t=fill,` : geo === '' ? '' : geo + ',';
+    let vf = geo === null ? `scale=${CW}:${CH},drawbox=c=black:t=fill,` : hlgToSdr + (geo === '' ? '' : geo + ',');
     // a zoom inside the shot (z from / to >= 1, around cx, cy of the framed picture), then the colour grade
     if (sg.zoom && geo !== null) { const z0 = Math.max(1, +sg.zoom.from || 1), z1 = Math.max(1, +sg.zoom.to || 1), zc = sg.zoom.cx ?? 0.5, zy = sg.zoom.cy ?? 0.5; if (Math.abs(z1 - z0) > 1e-4 || z0 > 1) vf += `zoompan=z='${N(z0)}+(${N(z1 - z0)})*on/${Math.max(1, sg.n - 1)}':x='(iw-iw/zoom)*${N(zc)}':y='(ih-ih/zoom)*${N(zy)}':d=1:s=${CW}x${CH}:fps=${fps},`; }
     if (sg.grade && geo !== null) vf += sg.grade.replace(/,$/, '') + ',';
@@ -131,6 +137,15 @@ export async function renderPlan(planPath, opt = {}) {
     sg.file = path.join(shotDir, k + '.avi');
     if (!fs.existsSync(sg.file)) jobs.push({ sg, vp, ss, vf });
   }
+  // the cache this render needs (so a clean while it runs leaves it alone), then the cache nobody used for N days goes
+  const useName = base + (proxy ? '_proxy' : '');
+  const whole = r0 === 0 && r1 === total;
+  const use = (files) => recordUse(rc, useName, { files, out: proxy || !whole ? null : out, kind: CW, merge: !whole });
+  try {
+    use(need.map(s => s.file));
+    const pr = pruneStale(rc, cacheDays(), { keepDirs: true });
+    if (pr.removed) log(`cache: ${pr.removed} files unused for ${cacheDays()} days removed (${gb(pr.bytes)})`);
+  } catch (e) { warn.push('中間ファイルの記録・片付けに失敗（書き出しには影響なし）: ' + e.message); }
   await pool(jobs, opt.jobs || Math.min(3, Math.max(1, Math.floor(os.cpus().length / 4))), async (j) => {
     const tmp = j.sg.file + '.tmp.avi';
     await runFF(['-loglevel', 'error', '-y', '-ss', N(j.ss), '-i', j.vp, '-an', '-sn', '-dn', '-vf', j.vf, '-frames:v', String(j.sg.n), '-c:v', 'utvideo', '-pred', 'median', tmp]);
@@ -195,6 +210,7 @@ export async function renderPlan(planPath, opt = {}) {
       ovList.push({ file, n: st.n });
     }
     log(`images: ${imgs.length} on ${new Set(imgs.map(m => m.z)).size} tracks -> ${ovList.length} overlay states (${newStates} new) (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+    try { use(need.map(s => s.file).concat(ovList.map(o => o.file))); } catch { }
   }
 
   // ---------------------------------------------------------------- 3. sound
@@ -263,6 +279,13 @@ export async function renderPlan(planPath, opt = {}) {
   let lst = 'ffconcat version 1.0\n';
   for (const sg of need) lst += `file '${ff(sg.file)}'\n`;
   const lstPath = path.join(work, 'shots.ffconcat'); fs.writeFileSync(lstPath, lst);
+  // 2026-12-07: a render read the shot clips only up to ~1880 of 1996 frames (one clip could not be read at that
+  // moment); the overlay kept the length, so the last picture froze for 4 s and nothing warned. Count first.
+  {
+    const crc0 = await runFF(['-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lstPath, '-map', '0:v', '-c', 'copy', '-f', 'framecrc', '-'], { stdout: true });
+    const got = crc0.split(/\r?\n/).filter(l => /^\s*0,/.test(l)).length, want = need.reduce((a, s) => a + s.n, 0);
+    if (got < want) throw new Error(`カットのクリップを全部読めない: ${got} / ${want} フレーム（_render\\kobo\\shots_* の読み込み失敗。もう一度書き出す）`);
+  }
   const vin = ['-f', 'concat', '-safe', '0', '-i', lstPath];
   const off = r0 - need[0].f0;
   let fc = `[0:v]setpts=N/(${fps}*TB)` + (off > 0 || r1 < need[need.length - 1].f0 + need[need.length - 1].n ? `,trim=start_frame=${off}:end_frame=${off + r1 - r0},setpts=N/(${fps}*TB)` : '') + `,format=yuv420p[bv]`;
@@ -287,16 +310,23 @@ export async function renderPlan(planPath, opt = {}) {
   const fcPath = path.join(work, 'video_fc.txt'); fs.writeFileSync(fcPath, fc);
   const tmpOut = path.join(path.dirname(out), `tmp_kobo_${crypto.randomBytes(4).toString('hex')}.mp4`);
   let lastPct = -1;
-  await runFF(['-y', ...vin, '-i', aac, '-filter_complex_script', fcPath, '-map', '[v]', '-map', `${aIdx}:a`, '-frames:v', String(r1 - r0), '-r', String(fps), ...enc, '-c:a', 'copy', '-movflags', '+faststart', tmpOut], {
+  const encErr = await runFF(['-y', ...vin, '-i', aac, '-filter_complex_script', fcPath, '-map', '[v]', '-map', `${aIdx}:a`, '-frames:v', String(r1 - r0), '-r', String(fps), ...enc, '-c:a', 'copy', '-movflags', '+faststart', tmpOut], {
     onLine: (l) => { const m = l.match(/frame=\s*(\d+)/); if (m) { const pct = Math.floor(100 * +m[1] / (r1 - r0) / 10) * 10; if (pct !== lastPct) { lastPct = pct; log(`encode ${pct}%`); } } }
   });
   fs.renameSync(tmpOut, out);
+  const readErr = String(encErr || '').split(/\r?\n/).filter(l => /Impossible to open|Error while|error reading|Invalid data|corrupt/i.test(l));
+  if (readErr.length) warn.push(`書き出し中に読み込みエラー（映像が途中で止まっていないか確かめる）: ${readErr.slice(0, 3).join(' | ')}`);
 
   // ---------------------------------------------------------------- 5. verify
   // count packets (one per frame) without decoding: framecrc of a stream copy, on stdout
   const crc = await runFF(['-loglevel', 'error', '-i', out, '-map', '0:v', '-c', 'copy', '-f', 'framecrc', '-'], { stdout: true });
   const frames = crc.split(/\r?\n/).filter(l => /^\s*0,/.test(l)).length;
   if (frames !== r1 - r0) warn.push(`フレーム数 ${frames}（計画 ${r1 - r0}）`);
+  // what the next version cannot use (older versions' clips and overlays) goes now; only after a good whole render
+  if (whole && frames === r1 - r0 && opt.keepCache !== true) {
+    try { const ps = pruneSuperseded(rc); if (ps.removed) log(`cache: ${ps.removed} files of older versions removed (${gb(ps.bytes)})`); }
+    catch (e) { warn.push('古い版の中間ファイルの片付けに失敗（書き出しには影響なし）: ' + e.message); }
+  }
   const size = fs.statSync(out).size / 1048576;
   const report = { out, frames, seconds: +(frames / fps).toFixed(3), width: CW, height: CH, mbps, encoder: enc[1], lufs: mA.lufs, truePeak: mA.peak, sizeMB: +size.toFixed(1), elapsedS: Math.round((Date.now() - t0) / 1000), warnings: warn };
   fs.writeFileSync(path.join(work, 'report.json'), JSON.stringify(report, null, 1));

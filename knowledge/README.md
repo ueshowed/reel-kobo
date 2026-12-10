@@ -15,6 +15,6 @@
 ### 文書
 - `rules/` 分野ごとのルール（telop / voice / sound / picture / export / workflow / checklist）
 - `styles/telop-quality.md` テロップの品質の定義・内容ごとの形・動き
-- `types/` 型ごとの構成とルール
+- `types/` 型ごとの構成とルール（interview インタビュー / debate 大学対決の討論 / talk 座談会トーク / camera-pass カメラ渡す / utsurundesu 写ルンです渡してみた / reference 参考の完全再現 / ai-video AI 生成動画 / pv PV / app-intro アプリ紹介 / gourmet グルメ）
 - `references/` 公開アカウントの編集の分析
 - `feedback-history.md` これまでに受けた指摘の一覧（同じことを二度言われないために）

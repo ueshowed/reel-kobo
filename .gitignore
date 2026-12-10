@@ -3,3 +3,5 @@ node_modules/
 *.log
 .reel-kobo/
 .claude/
+*.bak_*
+_tmp_*

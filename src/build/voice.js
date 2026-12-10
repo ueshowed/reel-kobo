@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import { runFF } from '../ffmpeg.js';
 import { homeDir } from '../knowledge.js';
 
@@ -69,7 +69,12 @@ export async function transcribe(media, { prompt, onProgress } = {}) {
     onProgress && onProgress('whisper: ' + name);
     const args = ['-m', w.model, '-l', 'ja', '-t', String(Math.max(2, os.cpus().length - 2)), '-nfa', '--dtw', 'large.v3.turbo', '-ojf', '-of', path.join(tmp, 'out'), '-np', '-f', wav];
     if (prompt) args.push('--prompt', prompt);
-    const r = spawnSync(w.cli, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26 });
+    // async: a sync spawn would freeze the MCP server (kobo_job could not answer) for the whole transcription
+    const r = await new Promise((ok) => {
+      const p = spawn(w.cli, args, { windowsHide: true }); let stderr = '';
+      p.stderr.on('data', d => { stderr = (stderr + d).slice(-20000); }); p.stdout.on('data', () => { });
+      p.on('error', e => ok({ status: -1, stderr: e.message })); p.on('close', code => ok({ status: code, stderr }));
+    });
     if (r.status !== 0 || !fs.existsSync(path.join(tmp, 'out.json'))) throw new Error('whisper が失敗しました: ' + (r.stderr || '').split(/\r?\n/).filter(Boolean).slice(-3).join(' | '));
     fs.copyFileSync(path.join(tmp, 'out.json'), cache);
     return { ...parseWhisper(JSON.parse(fs.readFileSync(cache, 'utf8'))), cached: false, file: cache };

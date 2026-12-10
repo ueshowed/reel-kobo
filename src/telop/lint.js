@@ -2,7 +2,7 @@
 // letters, no superlatives / absolutes unless the speaker said them, at least 0.7 s on screen, 8 chars a second.
 export function lintTelop(text, { f0, f1, fps = 30 } = {}) {
   const w = [];
-  const t = String(text).split('|')[0].replace(/<\/?[a-z]+>/g, '').replace(/[{}]/g, '');   // <m>..</m> = colored word   // after "|" = translation line of a dual caption / flag of a tag
+  const t = String(text).split('|')[0].replace(/<\/?[a-z]+>/g, '').replace(/[{}]/g, '');   // <red>..</red> = colored word   // after "|" = translation line of a dual caption / flag of a tag
   const lines = t.split('\n');
   if (/[、。…]/.test(t)) w.push('句読点（、。）と「…」は使わない');
   if (/[〜～]/.test(t)) w.push('「〜」は「ー」にする');

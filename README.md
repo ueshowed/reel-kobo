@@ -18,37 +18,39 @@
 
 > 第 1〜3 段階（知識とルール、指摘の学習、書き出しエンジン、テロップ、参考の読み取りと比較、構成メモからの計画、確認画面）がそろいました。残りは `設計.md` の「まだ」。
 
-## 入れ方
+## 入れ方（受け取った人向け）
 
-Node.js 22 以上が必要です（Windows / Mac）。
-
-**Claude Code**
-```
-claude mcp add reel-kobo -- npx -y reel-kobo mcp
-```
-
-**Claude デスクトップ・Cursor など**（設定の `mcpServers` に追加）
-```json
-{
-  "mcpServers": {
-    "reel-kobo": { "command": "npx", "args": ["-y", "reel-kobo", "mcp"] }
-  }
-}
-```
-
-### いま（非公開リポジトリの間）の入れ方
-
-リポジトリに招待されたアカウントで、次のようにします（Windows / Mac 共通。Node.js 20 以上と Git が要ります）。
+Windows か Mac で、Node.js 20 以上（https://nodejs.org/ の LTS）と Git、Claude Code（Claude デスクトップの Code タブでも可）を用意します。
+リポジトリは非公開なので、管理者に GitHub のアカウントを招待してもらってから、ターミナルで次の 4 つを順に打ちます。
 
 ```
 git clone https://github.com/ueshowed/reel-kobo.git
 cd reel-kobo
 npm install
-npx reel-kobo fonts            # テロップのフォント（無料の OFL）
-claude mcp add reel-kobo -- node "<reel-kobo のフォルダ>/bin/reel-kobo.js" mcp
+node bin/reel-kobo.js init <作業フォルダ> --setup
 ```
 
-更新は `git pull` と `npm install`。文字起こしを使うときは、下の「whisper.cpp」の設定もします。
+- `init` が作業フォルダに **`.claude/`（スキル 7 個・チェック用エージェント・設定）、`CLAUDE.md`（進め方と品質の決まり）、`.mcp.json`（リール工房の MCP）** を入れます。今ある CLAUDE.md や .mcp.json は残して足します。
+- `--setup` でテロップのフォント・効果音（効果音ラボの標準 33 個を、このパソコンで効果音ラボから取ってくる）・文字起こし（whisper.cpp とモデル約 830MB。Mac は Homebrew が要る）も入れます（回線によって 5〜20 分）。あとからでも `node bin/reel-kobo.js setup` か、Claude に「準備して」と頼めば入ります。
+- 作業フォルダを Claude Code で開き、「使い方を教えて」と送ります。最初に MCP サーバー（reel-kobo）を使ってよいか聞かれたら許可します。
+- 準備の確認は `node bin/reel-kobo.js doctor`（Claude からは `kobo_doctor`）。
+- 更新は reel-kobo のフォルダで `git pull` → `npm install` → `node bin/reel-kobo.js init <作業フォルダ>`（スキルが新しくなる。自分で書き換えたファイルは残る）。
+
+### スキル（作業フォルダの `.claude/skills/`）
+| スキル | いつ |
+|---|---|
+| `/reel-setup` | 初めて使う・うまく動かない（kobo_doctor → kobo_setup） |
+| `/reel-start` | 素材の URL を受け取った（案件フォルダ・ダウンロード・分析・文字起こし → 型 → 構成メモ） |
+| `/reel-edit` | 構成メモ → 計画 → 先回りチェック → 書き出し |
+| `/reel-telop` | テロップの形・動き・品質 |
+| `/reel-reference` | 参考動画の完全再現 |
+| `/reel-feedback` | 直しを受けた（記録 → 版を上げて直す → ルールに育てる） |
+| `/reel-deliver` | 書き出しの規定・納品前セルフチェック・報告 |
+
+サブエージェント `reel-checker` は、書き出した動画を作った人とは別の目で納品前チェックします。
+
+### ほかの AI から（MCP だけ使う）
+Claude デスクトップ・Cursor など MCP に対応した AI は、設定の `mcpServers` に `{ "reel-kobo": { "command": "node", "args": ["<reel-kobo のフォルダ>/bin/reel-kobo.js", "mcp"] } }` を書きます（スキルと CLAUDE.md は Claude Code 用。ほかの AI でも MCP の説明と kobo_guide で同じルールが読めます）。
 
 ## 使い方
 
@@ -69,6 +71,8 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 | `kobo_job` | 書き出しの進み具合と結果 |
 | `kobo_telop_styles` | テロップの形の一覧と用途 |
 | `kobo_make_telops` | テロップ PNG と動きのコマを作り、計画の images にそのまま入れられる形で返す（文言の警告つき） |
+| `kobo_doctor` | 準備の確認（Node.js・ffmpeg・フォント・効果音・文字起こし・OCR） |
+| `kobo_setup` | 足りないものをまとめて入れる（フォント・効果音・文字起こし。裏で動く） |
 | `kobo_fonts` | テロップのフォント（Noto Sans JP・Noto Serif JP・M PLUS Rounded 1c、OFL）を入れる |
 | `kobo_editor` | 確認画面を立ち上げて URL を返す |
 | `kobo_build_plan` | 構成メモ（knowledge/storyboard.md）から計画を作り、声とテロップを突き合わせる（裏で動く） |
@@ -80,9 +84,9 @@ AI に「インタビューのリールを作る」のように頼むと、AI �
 
 テロップのフォントは、`REEL_KOBO_FONTS`（フォルダ、複数は区切り文字で）→ `~/.reel-kobo/fonts` → OS のフォントフォルダの順に探します。無ければ `npx reel-kobo fonts` で Google Fonts の公式リポジトリから入れます。自分の形は `~/.reel-kobo/styles.json` に同じ書き方で足せます（同じキーなら上書き）。
 
-文字起こしは whisper.cpp を使います。`~/.reel-kobo/config.json` に `{ "whisper": { "cli": "whisper-cli のパス", "model": "ggml-large-v3-turbo-q8_0.bin のパス" }, "sfx_dirs": ["効果音のフォルダ"] }` を書いてください（モデルは英字だけのパスに置く）。Mac は `brew install whisper-cpp` で入ります。結果は素材の横の `_analysis/<名前>/whisper.json` に残し、2 回目からは使い回します。
+文字起こしは whisper.cpp を使います（`setup` が入れて設定します）。手で入れるときは `~/.reel-kobo/config.json` に `{ "whisper": { "cli": "whisper-cli のパス", "model": "ggml-large-v3-turbo-q8_0.bin のパス" }, "sfx_dirs": ["効果音のフォルダ"] }` を書いてください（モデルは英字だけのパスに置く）。Mac は `brew install whisper-cpp` で入ります。結果は素材の横の `_analysis/<名前>/whisper.json` に残し、2 回目からは使い回します。
 
-ffmpeg は `ffmpeg-static` が自動で入れます。npm が取り込み処理を止めたときは `npm install-scripts approve ffmpeg-static` → `npm rebuild ffmpeg-static`、または ffmpeg を入れて PATH に通すか、`REEL_KOBO_FFMPEG` に場所を書いてください。書き出しの途中のファイルは、案件フォルダの `_render/kobo/` に置きます（いつ消しても大丈夫です）。
+ffmpeg は `ffmpeg-static` が自動で入れます。npm が取り込み処理を止めたときは `npm install-scripts approve ffmpeg-static` → `npm rebuild ffmpeg-static`、または ffmpeg を入れて PATH に通すか、`REEL_KOBO_FFMPEG` に場所を書いてください。書き出しの途中のファイルは、案件フォルダの `_render/kobo/` に置きます（いつ消しても大丈夫です）。4K だとカットごとに数百 MB になるので、書き出しが終わるたびに、次の版で使わない分（同じ動画の古い版だけが使っていたカット）を消します（`render --keep-cache` で残す）。14 日使っていない分も書き出しのたびに消えます（`~/.reel-kobo/config.json` の `render_cache_days`、0 で消さない）。納品が済んだ動画の分は `reel-kobo clean --delivered <納品した mp4>`（MCP の `kobo_clean`）で、ほかの動画がまだ使う分を残して消せます。溜まった分をまとめて見るときは `reel-kobo clean <フォルダ> --dry`。
 
 ## あなたのデータ
 
@@ -100,4 +104,4 @@ npm test
 
 ## ライセンス
 
-MIT。効果音（効果音ラボ）・市販フォントは同梱していません。
+MIT。効果音（効果音ラボ）・市販フォントは同梱していません（効果音は `setup` が使う人のパソコンで効果音ラボから取ってきます。作品に使うのは自由、音源の再配布は不可）。

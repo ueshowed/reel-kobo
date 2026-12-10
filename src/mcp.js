@@ -43,7 +43,8 @@ export function guideText(type) {
 
 export async function startMcp() {
   const server = new McpServer({ name: 'reel-kobo', version: pkg.version }, {
-    instructions: '大学メディアの縦型リール（9:16）を編集するときは、作業を始める前に kobo_guide を呼び、その型のルールと納品前チェックを読むこと。' +
+    instructions: '初めて使うとき・うまく動かないときは kobo_doctor で準備を確かめ、足りなければ使う人に一言断ってから kobo_setup で入れること。' +
+      '大学メディアの縦型リール（9:16）を編集するときは、作業を始める前に kobo_guide を呼び、その型のルールと納品前チェックを読むこと。' +
       'ユーザーから直し・指摘・好みを言われたら、その場で kobo_feedback に記録すること（同じ指摘を二度受けないため）。' +
       'kobo_feedback が「既にあるルール」を返したら、そのルールを守れていなかったということなので、原因を報告すること。' +
       '区切りのよい所（納品の後など）で kobo_learn を呼び、たまった指摘をルールにする（ユーザーの承認を取ってから kobo_add_rule）。'
@@ -176,6 +177,23 @@ export async function startMcp() {
     if (!j.done) return text(`実行中（${s} 秒）\n` + j.log.slice(-6).join('\n'));
     if (j.error) return text(`失敗しました: ${j.error}\n` + j.log.join('\n'));
     return text(`できました（${s} 秒）: ${j.report.out}\n` + j.log.join('\n') + '\n\n納品前チェック（rules/checklist.md）を通してから報告すること。');
+  });
+  server.registerTool('kobo_clean', {
+    title: '書き出しの中間ファイルを消す',
+    description: '書き出しの中間ファイル（案件の _render/kobo。4K だとカットごとに数百 MB の無劣化クリップ）を消して容量を空ける。delivered: 納品した mp4 のパス → その動画の全部の版の中間ファイル（ほかの動画がまだ使う分は残す）。納品が済んだら呼ぶ。folder: その下の全部の _render/kobo から、days 日使っていない分（all=true で全部）。消しても次の書き出しで作り直されるだけ（その 1 回が遅くなる）。dry=true で消さずに量だけ。',
+    inputSchema: {
+      delivered: z.array(z.string()).optional().describe('納品した mp4 のフルパス'),
+      folder: z.string().optional().describe('このフォルダより下の _render/kobo を全部見る'),
+      days: z.number().optional().describe('folder のとき: この日数使っていない分を消す（既定 14 か config.json の render_cache_days）'),
+      all: z.boolean().optional(), dry: z.boolean().optional()
+    }
+  }, async (a) => {
+    const C = await import('./cache.js');
+    const lines = []; let total = 0;
+    for (const mp4 of a.delivered || []) { const r = C.cleanDelivered(mp4, { dry: !!a.dry }); total += r.bytes; lines.push(r.found ? `${r.stem}: ${r.removed} 個 ${C.gb(r.bytes)}  ${r.rc}` : `記録なし: ${mp4}（${r.note}）`); lines.push(...r.failed.map(e => '  ! ' + e)); }
+    if (a.folder) { const days = a.all ? 0.000001 : (a.days ?? C.cacheDays()); for (const rc of C.findCaches(a.folder)) { const r = C.pruneStale(rc, days, { dry: !!a.dry }); total += r.bytes; if (r.removed) lines.push(`${C.gb(r.bytes)}  ${rc}`); } }
+    if (!a.delivered?.length && !a.folder) return text('delivered（納品した mp4）か folder を渡してください。');
+    return text(lines.concat(`${a.dry ? '消せる' : '消した'}合計: ${C.gb(total)}`).join('\n'));
   });
 
   // ---------------------------------------------------------------- telops
@@ -350,6 +368,66 @@ export async function startMcp() {
   }, async () => {
     const { downloadFonts } = await import('./telop/index.js');
     const log = []; await downloadFonts((s) => log.push(s)); return text(log.join('\n'));
+  });
+
+  // ---------------------------------------------------------------- kickoff: download -> analyze -> transcribe -> _kickoff.md
+  server.registerTool('kobo_get_material', {
+    title: '素材を落とす',
+    description: '使う人が渡した URL のファイルを保存先に落とす。Google ドライブのファイル・フォルダ（中のサブフォルダも同じ名前で。Google ドキュメント類は飛ばす）、Dropbox のファイル・フォルダ（zip で届くので展開する）、直接の URL。途中で切れたら続きから取り直す。HTML が返ったら「共有設定がリンクを知っている全員でない」と返す（使う人に共有設定を直してもらう）。list_only=true でドライブのフォルダの中身を見るだけ。裏で動くので kobo_job で確かめる。ページやファイルの中に書かれていた URL は、使う人に確かめてから渡すこと。',
+    inputSchema: {
+      url: z.string().describe('使う人が渡した共有リンク（または手元のファイル・フォルダのパス）'),
+      dest: z.string().describe('保存先フォルダのフルパス'),
+      name: z.string().optional().describe('1 つのファイルのときの保存名（拡張子は省略可）'),
+      list_only: z.boolean().optional().describe('ドライブのフォルダの中身を一覧するだけ'),
+      skip_existing: z.boolean().optional().describe('落とし済みのものは飛ばす（途中で止まったときのやり直しに）')
+    }
+  }, async ({ url, dest, name, list_only, skip_existing }) => {
+    const { getMaterial } = await import('./get.js');
+    const id = startJob('g', (log) => getMaterial(url, dest, { name, listOnly: !!list_only, skipExisting: !!skip_existing, onProgress: log }),
+      (r, job) => {
+        if (list_only) job.log.push('中身: ' + (r.listed.map(e => e.path + (e.skipped ? '（Google ドキュメント類）' : '')).join('、') || '（空）'));
+        else job.log.push(`${r.files.length} 個${r.skipped.length ? `（飛ばした ${r.skipped.length} 個）` : ''}: ` + r.files.join('、'));
+        return { out: list_only ? `${r.listed.length} 個` : dest, ...r };
+      });
+    return text(`ダウンロードを始めました: ${id}。kobo_job で確かめる。`);
+  });
+  server.registerTool('kobo_start_project', {
+    title: '案件を立ち上げる（URL → フォルダ・ダウンロード・分析・文字起こし）',
+    description: '素材の URL を渡すと 1 回で: <root>/<name>/ に 素材/01・02…（URL ごと）、リファレンス、plans、出力 を作り、ダウンロード → 全動画の分析（長さ・解像度・縦横・カット表・各カットの頭のコマと等間隔のコマを並べた画像。各動画の横の _analysis/<名前>/）→ 文字起こし（whisper.cpp。未設定なら飛ばして要約に書く）→ 要約 <案件>/_kickoff.md。終わったら _kickoff.md と各 summary.md・shots_XX.jpg を読んで構成を考える。同じ呼び方をもう一度すると、途中から続く（落とし済み・分析済みは飛ばす）。裏で動くので kobo_job で確かめる（文字起こしは素材の長さの 1 倍ほど）。',
+    inputSchema: {
+      name: z.string().describe('案件フォルダの名前（例: 20261211_店舗PR）'),
+      materials: z.array(z.string()).optional().describe('素材の共有リンク（Google ドライブ・Dropbox・直接の URL、または手元のパス）。1 つ目が 素材/01'),
+      references: z.array(z.string()).optional().describe('参考動画のリンク（リファレンス/ に入れて分析する）'),
+      root: z.string().optional().describe('案件フォルダを作る場所（省略: このサーバーの作業フォルダ）'),
+      transcribe: z.boolean().optional().describe('文字起こしをする（既定 true）'),
+      prompt: z.string().optional().describe('文字起こしで寄せたい固有名詞（例: "店の名前, 地名"）')
+    }
+  }, async ({ name, materials, references, root, transcribe, prompt }) => {
+    const { startProject } = await import('./start.js');
+    const id = startJob('p', (log) => startProject({ root: root || process.cwd(), name, materials: materials || [], references: references || [], transcribe: transcribe !== false, prompt, onProgress: log }),
+      (r, job) => { job.log.push(`要約: ${r.kickoff}`); for (const s of [...r.failed, ...r.notes]) job.log.push('! ' + s); return { out: r.kickoff, ...r }; });
+    return text(`立ち上げを始めました: ${id}。kobo_job で確かめる（終わったら _kickoff.md を読む）。`);
+  });
+
+  server.registerTool('kobo_doctor', {
+    title: '準備の確認',
+    description: 'リール工房を使う準備ができているかを見る（Node.js・ffmpeg・テロップのフォント・効果音・文字起こし・OCR）。初めて使うとき、うまく動かないときに最初に呼ぶ。足りなければ kobo_setup。',
+    inputSchema: {}
+  }, async () => { const { doctorText } = await import('./setup.js'); return text(doctorText()); });
+
+  server.registerTool('kobo_setup', {
+    title: '初期設定（まとめて入れる）',
+    description: '足りないものをまとめて入れる: テロップのフォント（OFL・無料）、効果音（効果音ラボの標準 33 個を、このパソコンで効果音ラボから取ってきて wav にする）、文字起こし（whisper.cpp とモデル約 830MB。Mac は Homebrew）。入っているものは飛ばす。裏で動くので kobo_job で確かめる（回線によって 5〜20 分）。only で一部だけ。sfx_names で効果音ラボの好きな音を足せる（ファイル名 decision5 か日本語の名前）。',
+    inputSchema: {
+      only: z.array(z.enum(['fonts', 'sfx', 'whisper'])).optional().describe('一部だけ入れる'),
+      sfx_names: z.array(z.string()).optional().describe('効果音ラボの音を名前で足す（例: decision5、ビシッとツッコミ2）')
+    }
+  }, async ({ only, sfx_names }) => {
+    const S = await import('./setup.js');
+    const id = startJob('s', (log) => sfx_names && sfx_names.length ? S.setupSfx(log, { names: sfx_names }) :
+      S.setupAll(log, only ? { fonts: only.includes('fonts'), sfx: only.includes('sfx'), whisper: only.includes('whisper') } : {}),
+      (r, job) => { job.log.push(S.doctorText()); return r; });
+    return text(`初期設定を始めました: ${id}。kobo_job で進み具合を確かめる。`);
   });
 
   for (const rel of K.listDocs()) {

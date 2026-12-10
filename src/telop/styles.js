@@ -27,6 +27,10 @@ export function expand(s) {
     stops, shadows, shadow_alpha: 0, close_holes: s.close_holes ?? 0.03, note: s.note
   };
   if (s.gloss) o.gloss = s.gloss === 'top' ? GLOSS_TOP : s.gloss;
+  if (s.slant) o.slant = s.slant;
+  // 2026-12-06: keep per-word colors (university colors) on styles built from a base (shibou v14 found they were dropped)
+  if (s.word_colors) o.word_colors = s.word_colors;
+  if (s.word_edge != null) o.word_edge = s.word_edge;
   return o;
 }
 export function loadStyles() {

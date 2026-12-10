@@ -5,7 +5,10 @@
 // Sizes are in 1080-wide canvas px times k (k = 2 for a 4K canvas). PNGs are cropped to the ink plus a margin;
 // "plain" keeps the em box of a kanji vertically, so captions share one baseline.
 import { createCanvas } from '@napi-rs/canvas';
+import fs from 'node:fs';
+import path from 'node:path';
 import { useFont, setFont } from './fonts.js';
+import { homeDir } from '../knowledge.js';
 
 const REF = '漢';   // a kanji: its em box is the line box
 export function rgba(hex, mul = 1) {
@@ -99,19 +102,53 @@ function lineGradient(g, top, bot, st) {
   return gr;
 }
 
+// ---------------------------------------------------------------- colored words in any kind
+// "<g>金</g>" / "<p>話題の言葉</p>" / "<red>…</red>" etc. Your own tags (a school / brand color: "<a>…</a>") go in
+// ~/.reel-kobo/config.json as { "word_colors": { "a": { "fill": "#3B1E8F", "edge": "#FFFFFF" } } }; a style may also carry word_colors.
+const BASE_WORD_COLORS = {
+  g: { fill: '#E0A92E', edge: '#3A2200' }, p: { fill: '#FF4FA3', edge: '#000000' },
+  red: { fill: '#E60012', edge: '#FFFFFF' }, orange: { fill: '#F08300', edge: '#FFFFFF' }, green: { fill: '#00653B', edge: '#FFFFFF' },
+  navy: { fill: '#0B2A6E', edge: '#FFFFFF' }, purple: { fill: '#3B1E8F', edge: '#FFFFFF' }, wine: { fill: '#8E1630', edge: '#FFFFFF' }
+};
+function userWordColors() {
+  try { return JSON.parse(fs.readFileSync(path.join(homeDir(), 'config.json'), 'utf8')).word_colors || {}; } catch { return {}; }
+}
+const WORD_COLORS = { ...BASE_WORD_COLORS, ...userWordColors() };
+const stripTags = (s) => String(s).replace(/<\/?[a-z]+>/g, '');
+// colored runs of one raw line, with their x offset from the line start (same advance as textOp)
+function colorRuns(raw, ctx, trk, em) {
+  const out = []; let prefix = '';
+  for (const m of String(raw).matchAll(/<([a-z]+)>([^<]*)<\/\1>|[^<]+/g)) {
+    const s = m[1] ? m[2] : m[0];
+    if (m[1] && s) out.push({ s, c: m[1], dx: prefix ? widthOf(ctx, prefix, trk, em) + trk * em : 0 });
+    prefix += s;
+  }
+  return out;
+}
+// edge first (under the letters of the whole line), then the color fill (over them)
+function colorEdges(g, runs, x, base, WC, ew, trk, em) {
+  if (!(ew > 0)) return;
+  g.lineJoin = 'round';
+  for (const r of runs) { const wc = WC[r.c] || WC.purple; g.strokeStyle = rgba(wc.edge); g.lineWidth = ew; textOp(g, 'strokeText', r.s, x + r.dx, base, trk, em); }
+}
+function colorFills(g, runs, x, base, WC, trk, em) {
+  for (const r of runs) { const wc = WC[r.c] || WC.purple; g.fillStyle = rgba(wc.fill); textOp(g, 'fillText', r.s, x + r.dx, base, trk, em); }
+}
+
 // ---------------------------------------------------------------- outline
 function renderOutline(text, st, k) {
   const f = useFont(st.font);
   const mc = createCanvas(8, 8).getContext('2d');
   let em = st.size * k; setFont(mc, f, em);
-  const lines = String(text).split('\n'); const trk = num(st, 'tracking');
+  const raw = String(text).split('\n'); const lines = raw.map(stripTags); const trk = num(st, 'tracking');
+  const WC = Object.assign({}, WORD_COLORS, st.word_colors || {});
   const maxW = num(st, 'max_width', 0.94) * 1080 * k;
   const wmax = Math.max(...lines.map(l => widthOf(mc, l, trk, em)));
   const outerW = (num(st, 'stroke_width') + 2 * num(st, 'outer_width')) * em;
   if (wmax + outerW > maxW) { em = em * (maxW - outerW) / wmax; setFont(mc, f, em); }
   const innerPen = num(st, 'stroke_width') * em * 2, outerPen = innerPen + 2 * num(st, 'outer_width') * em;
   const M = metrics(mc); const pitch = (M.asc + M.desc) * (1 + num(st, 'line_gap'));
-  const L = lines.map((s, i) => { const w = widthOf(mc, s, trk, em); return { s, x: -w / 2, base: M.asc + i * pitch }; });   // baseline of line 0 = ascent (cell-top origin as in GDI+)
+  const L = lines.map((s, i) => { const w = widthOf(mc, s, trk, em); return { s, x: -w / 2, base: M.asc + i * pitch, runs: colorRuns(raw[i], mc, trk, em) }; });   // baseline of line 0 = ascent (cell-top origin as in GDI+)
   const paint = (g, op) => { setFont(g, f, em); for (const l of L) textOp(g, op, l.s, l.x, l.base, trk, em); };
   const lw = Math.max(...L.map(l => -l.x * 2)) + 4 * em, lh = lines.length * pitch + 4 * em;
   const b = inkBounds(lw, lh, lw / 2, 2 * em, (g) => { g.fillStyle = '#000'; paint(g, 'fillText'); });
@@ -131,7 +168,9 @@ function renderOutline(text, st, k) {
   for (const l of L) {
     const top = l.base - M.asc + dy, bot = l.base + M.desc + dy;
     t.save(); t.translate(dx, dy); setFont(t, f, em);
+    colorEdges(t, l.runs, l.x, l.base, WC, num(st, 'word_edge', 0.08) * em, trk, em);
     t.fillStyle = lineGradient(t, top - dy, bot - dy, st); textOp(t, 'fillText', l.s, l.x, l.base, trk, em);
+    colorFills(t, l.runs, l.x, l.base, WC, trk, em);
     if (st.gloss) {
       const gr = t.createLinearGradient(0, top - dy - 1, 0, bot - dy + 1);
       for (const [p, a] of st.gloss) gr.addColorStop(+p, `rgba(255,255,255,${(+a).toFixed(4)})`);
@@ -142,14 +181,22 @@ function renderOutline(text, st, k) {
   const hole = num(st, 'close_holes');
   if (hole > 0 && innerPen > 0.5) closeHoles(tl, Math.max(4, Math.pow(hole * em, 2)), innerPen * 0.2 + 1, (outerPen > innerPen + 0.5 ? (st.outer || st.stroke) : st.stroke).slice(0, 7));
   g.drawImage(tl, 0, 0);
-  return out;
+  return slanted(out, num(st, 'slant'));
+}
+// Italic look (st.slant, e.g. 0.18): shear the finished telop (letters, edge and shadow together), top to the right.
+function slanted(c, s) {
+  if (!s) return c;
+  const ext = Math.ceil(Math.abs(s) * c.height);
+  const o = createCanvas(c.width + ext, c.height); const g = o.getContext('2d');
+  g.setTransform(1, 0, -s, 1, s > 0 ? ext : 0, 0); g.drawImage(c, 0, 0);
+  return o;
 }
 
 // ---------------------------------------------------------------- plain (+ {emphasis})
-// "<m>A大学</m>" in a plain caption: the word gets its own fill color + a thin edge (st.word_colors: { m: { fill, edge } })
+// "<purple>A大学</purple>" in a plain caption: the word gets its own fill color + a thin edge (tags: BASE_WORD_COLORS + config word_colors)
 function renderColored(text, st, k) {
   const f = useFont(st.font); const em = st.size * k;
-  const WC = Object.assign({ m: { fill: '#3B1E8F', edge: '#FFFFFF' }, w: { fill: '#8E1630', edge: '#FFFFFF' }, keio: { fill: '#0B2A6E', edge: '#FFFFFF' }, g: { fill: '#E0A92E', edge: '#3A2200' } }, st.word_colors || {});
+  const WC = Object.assign({}, WORD_COLORS, st.word_colors || {});   // p: the topic word in the question (「<p>恋愛</p>」, 2026-12-04)
   const mc = createCanvas(8, 8).getContext('2d'); setFont(mc, f, em); const M = metrics(mc);
   const pitch = (M.asc + M.desc) * (1 + num(st, 'line_gap'));
   const runs = []; let y = M.asc;
@@ -172,9 +219,9 @@ function renderColored(text, st, k) {
   const at = (gg, op, which) => { gg.save(); gg.translate(dx, dy); paint(gg, op, which); gg.restore(); };
   if (shList.length) drawShadows(g, W, H, em, shList, Math.max(edgeW, cEdge), (gg, op) => at(gg, op));
   if (edgeW > 0) { g.strokeStyle = rgba(st.edge_color); g.lineWidth = edgeW; at(g, 'strokeText', 'n'); }
-  for (const c of new Set(runs.filter(r => r.c).map(r => r.c))) { const wc = WC[c] || WC.m; g.strokeStyle = rgba(wc.edge); g.lineWidth = cEdge; at(g, 'strokeText', c); }
+  for (const c of new Set(runs.filter(r => r.c).map(r => r.c))) { const wc = WC[c] || WC.purple; g.strokeStyle = rgba(wc.edge); g.lineWidth = cEdge; at(g, 'strokeText', c); }
   g.fillStyle = rgba(st.fill); at(g, 'fillText', 'n');
-  for (const c of new Set(runs.filter(r => r.c).map(r => r.c))) { g.fillStyle = rgba((WC[c] || WC.m).fill); at(g, 'fillText', c); }
+  for (const c of new Set(runs.filter(r => r.c).map(r => r.c))) { g.fillStyle = rgba((WC[c] || WC.purple).fill); at(g, 'fillText', c); }
   return out;
 }
 
@@ -207,7 +254,7 @@ function renderPlain(text, st, k) {
 }
 // "{word}" in a plain caption: bigger, gradient, thin edge; baselines aligned with the normal words
 function renderRich(text, st, k) {
-  const f = useFont(st.font); const em = st.size * k; const ep = st.emph; const emE = em * num(ep, 'scale', 1.3); const gapE = num(ep, 'gap', 0.04);
+  const f = useFont(st.font); const ep = st.emph; const fE = ep.font ? useFont(ep.font) : f; const em = st.size * k; const emE = em * num(ep, 'scale', 1.3); const gapE = num(ep, 'gap', 0.04);
   const mc = createCanvas(8, 8).getContext('2d'); setFont(mc, f, em); const M = metrics(mc); const ar = M.fasc / em;
   const pitch = (M.asc + M.desc) * (1 + num(st, 'line_gap'));
   const runsAll = []; let y = M.asc;
@@ -216,26 +263,29 @@ function renderRich(text, st, k) {
     const hasE = runs.some(r => r.e);
     if (hasE && li > 0) y += (emE - em) * ar * 0.85;
     let w = 0;
-    for (const r of runs) { setFont(mc, f, r.e ? emE : em); w += mc.measureText(r.s).width + (r.e ? 2 * gapE * em : 0); }
+    for (const r of runs) { setFont(mc, r.e ? fE : f, r.e ? emE : em); w += mc.measureText(r.s).width + (r.e ? 2 * gapE * em : 0); }
     let x = -w / 2;
-    for (const r of runs) { if (r.e) x += gapE * em; setFont(mc, f, r.e ? emE : em); runsAll.push({ ...r, x, base: y }); x += mc.measureText(r.s).width + (r.e ? gapE * em : 0); }
+    for (const r of runs) { if (r.e) x += gapE * em; setFont(mc, r.e ? fE : f, r.e ? emE : em); runsAll.push({ ...r, x, base: y }); x += mc.measureText(r.s).width + (r.e ? gapE * em : 0); }
     y += pitch;
   });
-  const paint = (g, op, which) => { for (const r of runsAll) { if (which === 'n' && r.e || which === 'e' && !r.e) continue; setFont(g, f, r.e ? emE : em); g[op](r.s, r.x, r.base); } };
+  const paint = (g, op, which) => { for (const r of runsAll) { if (which === 'n' && r.e || which === 'e' && !r.e) continue; setFont(g, r.e ? fE : f, r.e ? emE : em); g[op](r.s, r.x, r.base); } };
   const lw = Math.max(...runsAll.map(r => Math.abs(r.x) * 2)) + 6 * emE, lh = y + 4 * emE;
   const b = inkBounds(lw, lh, lw / 2, 2 * emE, (g) => { g.fillStyle = '#000'; paint(g, 'fillText'); });
   const top = Math.min(0, b.top), bot = Math.max(y - pitch + M.desc, b.bottom);
   const shList = st.shadows || []; const eW = num(ep, 'edge_width', 0.05) * emE;
-  const pad = Math.trunc(eW + shadowPad(shList, emE) + 6);
+  const glow = ep.glow ? (Array.isArray(ep.glow) && typeof ep.glow[0] === 'string' ? [{ color: ep.glow[0], alpha: ep.glow[1] ?? 0.9, blur: 0.22 }, { color: ep.glow[0], alpha: (ep.glow[1] ?? 0.9) * 0.6, blur: 0.08 }] : ep.glow) : [];
+  const pad = Math.trunc(eW + Math.max(shadowPad(shList, emE), shadowPad(glow, emE)) + 6);
   const W = Math.ceil(b.right - b.left) + 2 * pad, H = Math.ceil(bot - top) + 2 * pad;
   const dx = pad - b.left, dy = pad - top;
   const out = createCanvas(W, H); const g = out.getContext('2d'); g.lineJoin = 'round';
   const at = (gg, op, which) => { gg.save(); gg.translate(dx, dy); paint(gg, op, which); gg.restore(); };
   if (shList.length) drawShadows(g, W, H, em, shList, eW, (gg, op) => at(gg, op));
+  if (glow.length) drawShadows(g, W, H, emE, glow, eW, (gg, op) => at(gg, op, 'e'));   // glow behind the key word only
+  const nW = num(st, 'edge_width') * em; if (nW > 0.5) { g.strokeStyle = rgba(st.edge_color || '#1A1A1A'); g.lineWidth = nW; at(g, 'strokeText', 'n'); }
   g.fillStyle = rgba(st.fill); at(g, 'fillText', 'n');
   if (eW > 0.5) { g.strokeStyle = rgba(ep.edge_color); g.lineWidth = eW; at(g, 'strokeText', 'e'); }
   const eb = inkBounds(lw, lh, lw / 2, 2 * emE, (gg) => { gg.fillStyle = '#000'; paint(gg, 'fillText', 'e'); });
-  const gr = g.createLinearGradient(0, eb.top + dy - 1, 0, eb.bottom + dy + 1);
+  const gr = g.createLinearGradient(0, eb.top - 1, 0, eb.bottom + 1);   // in the translated space of at() (adding dy put the gradient one offset too low)
   for (const [p, c] of ep.stops) gr.addColorStop(+p, rgba(c));
   g.fillStyle = gr; at(g, 'fillText', 'e');
   return out;
@@ -286,9 +336,10 @@ function renderBand(text, st, k) {
 function renderBox(text, st, k) {
   const f = useFont(st.font); const em = st.size * k;
   const mc = createCanvas(8, 8).getContext('2d'); setFont(mc, f, em); const M = metrics(mc);
-  const lines = String(text).split('\n'); const multi = lines.length > 1;
+  const raw = String(text).split('\n'); const lines = raw.map(stripTags); const multi = lines.length > 1;
+  const WC = Object.assign({}, WORD_COLORS, st.word_colors || {});
   const pitch = (M.fasc + M.fdesc) * (1 + num(st, 'line_gap'));
-  const L = lines.map((s, i) => ({ s, x: -mc.measureText(s).width / 2, base: M.asc + i * pitch }));
+  const L = lines.map((s, i) => ({ s, x: -mc.measureText(s).width / 2, base: M.asc + i * pitch, runs: colorRuns(raw[i], mc, 0, em) }));
   const paint = (g) => { setFont(g, f, em); for (const l of L) g.fillText(l.s, l.x, l.base); };
   const lw = Math.max(...L.map(l => -l.x * 2)) + 4 * em, lh = lines.length * pitch + 4 * em;
   const b = inkBounds(lw, lh, lw / 2, 2 * em, (g) => { g.fillStyle = '#000'; paint(g); });
@@ -305,7 +356,10 @@ function renderBox(text, st, k) {
     for (const [p, c] of st.stops) gr.addColorStop(Math.max(0, Math.min(1, +p)), rgba(c));
     g.fillStyle = gr;
   } else g.fillStyle = rgba(st.fill);
-  paint(g);
+  const fs0 = g.fillStyle; setFont(g, f, em);
+  for (const l of L) colorEdges(g, l.runs, l.x, l.base, WC, num(st, 'word_edge', 0.08) * em, 0, em);
+  g.fillStyle = fs0; paint(g);
+  for (const l of L) colorFills(g, l.runs, l.x, l.base, WC, 0, em);
   return out;
 }
 
@@ -397,6 +451,7 @@ function renderTag(text, st, k) {
 }
 
 export function drawTelop(text, st, k = 2) {
+  if (/<([a-z]+)>[^<]*<\/\1>/.test(String(text)) && !['plain', 'outline', 'box', 'dual'].includes(st.kind)) throw new Error(`色タグ（<red> など）はこの種類のテロップでは使えません（${st.kind}）: ${text}`);
   switch (st.kind) {
     case 'outline': return renderOutline(text, st, k);
     case 'plain': return renderPlain(text, st, k);
