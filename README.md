@@ -23,7 +23,7 @@
 リール工房は Claude Code のプラグインです。入れると、スキル 7 個・チェック用エージェント・MCP サーバー・起動時の準備が、あなたの Claude Code（`~/.claude`）に入り、どのフォルダでも使えます。
 
 **1. 用意するもの（最初の 1 回）**: Windows か Mac、Node.js 20 以上（https://nodejs.org/ の LTS）、Git、Claude Code（Claude デスクトップの Code タブでも可）。
-リポジトリは非公開なので、管理者に GitHub のアカウントを招待してもらい、ターミナルで GitHub にログインしておきます（GitHub CLI: `gh auth login` → `gh auth setup-git`）。SSH の鍵を GitHub に登録していない人は、環境変数 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` も設定します。
+リポジトリは公開なので、GitHub のアカウントやログインは要りません。SSH の鍵を GitHub に登録していない人で、入れるときに SSH のエラーが出たら、環境変数 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` を設定してからやり直します。
 
 **2. 入れる**: Claude Code のチャットで
 
